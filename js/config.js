@@ -7,7 +7,8 @@
     // Règles de chargement des palettes de panneaux
     hauteurMaxPanneaux: 1120, // hauteur de panneaux par palette, hors bois
     hauteurPaletteBois: 150,
-    nombrePalettes: 4, // 2 en largeur x 2 en hauteur
+    hauteurMaxChargement: 2540, // hauteur totale d'une pile, palettes bois comprises
+    // 2 piles côte à côte (gauche, droite), 1 seule en profondeur, nombre de palettes libre
 
     // Dimensions pour le dessin 3D et les contrôles de l'onglet Réglages
     remorque: { longueur: 13600, largeur: 2480, hauteur: 2700 },

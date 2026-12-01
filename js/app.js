@@ -3,8 +3,8 @@
   const $ = (s, r = document) => r.querySelector(s);
   const CLE = "chargement-panneaux-v1";
   const COULEURS = ["#2f6fde", "#c4620a", "#22835a", "#b8357a", "#7250cc", "#8a6d00", "#147f92", "#c8402f", "#5f7a1b", "#7d5237", "#4b5b8c", "#a0489b"];
-  const NOMS = ["Palette 1", "Palette 2", "Palette 3", "Palette 4"];
-  const POSITIONS = ["bas, gauche", "bas, droite", "haut, gauche", "haut, droite"];
+  const COTES = ["Gauche", "Droite"];
+  const nomPalette = (cote, niveau) => COTES[cote][0] + (niveau + 1);
 
   const fmt = (n, d = 2, fixe = false) => n.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: fixe ? d : 0 });
   const mm = n => fmt(n) + " mm";
@@ -20,7 +20,7 @@
     const pris = etat.commandes.map(c => c.numero);
     let numero = 1;
     while (pris.includes(numero)) numero++;
-    return { id: id(), numero, nom: "Commande " + numero, palette: null, lignes: [nouvelleLigne()] };
+    return { id: id(), numero, nom: "Commande " + numero, cote: null, lignes: [nouvelleLigne()] };
   }
   const nouvelleConversion = () => ({ longueur: "", largeur: "", nombre: "" });
 
@@ -31,6 +31,8 @@
   } catch (e) { /* stockage indisponible : on repart de zéro */ }
   if (!etat.reglages || typeof etat.reglages !== "object") etat.reglages = {};
   delete etat.decimales;
+  // Anciennes saisies : palettes 1 et 3 à gauche, 2 et 4 à droite
+  for (const c of etat.commandes) if ("palette" in c) { c.cote = c.palette == null ? null : c.palette % 2; delete c.palette; }
   const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch (e) { /* ignoré */ } };
   const couleur = c => COULEURS[(c.numero - 1) % COULEURS.length];
 
@@ -39,7 +41,7 @@
     ["Remorque, dimensions intérieures", [["remorque.longueur", "Longueur", 4000, 20000], ["remorque.largeur", "Largeur", 1500, 3500], ["remorque.hauteur", "Hauteur", 1500, 4000]]],
     ["Palettes fer", [["fer.longueur", "Longueur", 1000, 14000], ["fer.largeur", "Largeur", 300, 2500], ["fer.hauteur", "Hauteur", 200, 2500]]],
     ["Palettes bois", [["paletteBois.longueur", "Longueur", 500, 14000], ["paletteBois.largeur", "Largeur", 300, 3000], ["hauteurPaletteBois", "Hauteur", 20, 500]]],
-    ["Panneaux", [["hauteurMaxPanneaux", "Hauteur maximum par palette", 100, 3000]]]
+    ["Hauteurs maximum", [["hauteurMaxPanneaux", "Panneaux par palette", 100, 3000], ["hauteurMaxChargement", "Pile complète", 300, 4000]]]
   ];
   const REGLAGES = GROUPES.flatMap(g => g[1]);
   const lire = chemin => chemin.split(".").reduce((o, k) => o[k], CONFIG);
@@ -92,7 +94,7 @@
     depasse(f.largeur * f.enLargeur, r.largeur, `Largeur, ${f.enLargeur} palettes fer`);
     depasse(b.largeur * 2, r.largeur, "Largeur, 2 palettes bois");
     depasse(f.hauteur * f.enHauteur, r.hauteur, `Hauteur, ${f.enHauteur} palettes fer empilées`);
-    depasse((CONFIG.hauteurMaxPanneaux + CONFIG.hauteurPaletteBois) * 2, r.hauteur, "Hauteur, 2 palettes de panneaux pleines empilées");
+    depasse(CONFIG.hauteurMaxChargement, r.hauteur, "Hauteur, pile complète de panneaux");
     $("#controle").replaceChildren(...pb.map(t => el("p", "", t)));
   }
 
@@ -137,11 +139,10 @@
     nom.value = c.nom;
     nom.addEventListener("input", () => { c.nom = nom.value; actualiser(); });
     nom.addEventListener("focus", () => nom.select());
-    const sel = $(".palette", n);
-    sel.append(new Option("Auto", ""));
-    for (let i = 0; i < CONFIG.nombrePalettes; i++) sel.append(new Option(i + 1, i));
-    sel.value = c.palette == null ? "" : c.palette;
-    sel.addEventListener("change", () => { c.palette = sel.value === "" ? null : Number(sel.value); actualiser(); });
+    const sel = $(".cote", n);
+    sel.append(new Option("Auto", ""), ...COTES.map((x, k) => new Option(x, k)));
+    sel.value = c.cote == null ? "" : c.cote;
+    sel.addEventListener("change", () => { c.cote = sel.value === "" ? null : Number(sel.value); actualiser(); });
     $(".commande-tete .suppr", n).addEventListener("click", () => {
       etat.commandes = etat.commandes.filter(x => x !== c);
       if (scene) scene.surbrillance = null;
@@ -190,15 +191,15 @@
 
   const MESSAGES = {
     "trop-haute": (c, i) => `${mm(i.hauteur)} de panneaux : dépasse ${mm(CONFIG.hauteurMaxPanneaux)}, cette commande ne tient pas sur une seule palette.`,
-    "palette-imposee": c => `Ne rentre pas sur la palette ${c.palette + 1}. Choisissez une autre palette ou « Auto ».`,
-    "plus-de-place": () => "Aucune palette n’a assez de place pour cette commande entière."
+    "cote-impose": c => `Pas assez de place dans la pile ${COTES[c.cote].toLowerCase()} pour cette commande entière.`,
+    "plus-de-place": () => "Plus assez de place dans les deux piles pour cette commande entière."
   };
 
   // Recalcule tout sans recréer les champs, pour ne pas perdre le curseur pendant la saisie.
   function actualiser() {
     sauver();
     const infos = new Map(etat.commandes.map(c => [c.id, Calc.calculCommande(c)]));
-    const rep = Calc.repartir(etat.commandes.map(c => ({ id: c.id, hauteur: infos.get(c.id).hauteur, palette: c.palette })));
+    const rep = Calc.repartir(etat.commandes.map(c => ({ id: c.id, hauteur: infos.get(c.id).hauteur, cote: c.cote })));
 
     for (const c of etat.commandes) {
       const n = $(`.commande[data-id="${c.id}"]`), info = infos.get(c.id);
@@ -217,35 +218,44 @@
       al.hidden = !refus; al.textContent = refus ? MESSAGES[refus](c, info) : "";
       const p = rep.affectation[c.id];
       $(".commande-total", n).textContent = info.hauteur
-        ? `${mm(info.hauteur)}${p != null ? ", palette " + (p + 1) : ", non chargée"}` : "";
+        ? `${mm(info.hauteur)}${p ? ", palette " + nomPalette(p.cote, p.niveau) : ", non chargée"}` : "";
     }
 
-    // Palettes
-    const palettes = NOMS.map((_, p) => ({
-      numero: p + 1, hauteur: rep.charge[p],
-      blocs: etat.commandes.filter(c => rep.affectation[c.id] === p).flatMap(c => infos.get(c.id).lignes.filter(l => l.complete).map(l => ({
-        commandeId: c.id, couleur: couleur(c), hauteur: l.hauteur, epaisseur: l.epaisseur,
-        texte: `${c.nom || "Commande " + c.numero}\n${fmt(l.nombre)} × ${fmt(l.epaisseur)} mm = ${mm(l.hauteur)}`
-      })))
-    }));
-    if (scene) scene.afficher(palettes);
+    // Piles
+    const parId = new Map(etat.commandes.map(c => [c.id, c]));
+    if (scene) scene.afficher(rep.piles.map((pile, cote) => pile.map((p, niveau) => ({
+      nom: nomPalette(cote, niveau),
+      blocs: p.ids.flatMap(i => {
+        const c = parId.get(i);
+        return infos.get(i).lignes.filter(l => l.complete).map(l => ({
+          commandeId: i, couleur: couleur(c), hauteur: l.hauteur, epaisseur: l.epaisseur,
+          texte: `${c.nom || "Commande " + c.numero}\n${fmt(l.nombre)} × ${fmt(l.epaisseur)} mm = ${mm(l.hauteur)}`
+        }));
+      })
+    }))));
 
-    const cap = CONFIG.hauteurMaxPanneaux;
-    $("#palettes").replaceChildren(...[2, 3, 0, 1].map(p => {
-      const carte = el("div", "palette-carte"), haut = el("div", "palette-ligne"), titre = el("span");
-      titre.append(el("b", "", NOMS[p]), " ", el("small", "", POSITIONS[p]));
-      haut.append(titre, el("span", "", `${fmt(rep.charge[p])} / ${mm(cap)}`));
-      const jauge = el("div", "jauge");
-      for (const c of etat.commandes) if (rep.affectation[c.id] === p) {
-        const h = infos.get(c.id).hauteur, part = el("i", "", h / cap > 0.04 ? c.numero : "");
-        part.style.width = (h / cap) * 100 + "%"; part.style.background = couleur(c);
-        part.title = `${c.nom} : ${mm(h)}`;
-        jauge.append(part);
-      }
-      const reste = cap - rep.charge[p];
-      const bas = el("div", "reste", !rep.charge[p] ? "Vide" : reste < 0.005 ? "Pleine" : `Reste ${mm(reste)}`);
-      if (rep.charge[p]) bas.textContent += `, hauteur avec palette ${mm(rep.charge[p] + CONFIG.hauteurPaletteBois)}`;
-      carte.append(haut, jauge, bas);
+    const cap = CONFIG.hauteurMaxPanneaux, hMax = CONFIG.hauteurMaxChargement, bois = CONFIG.hauteurPaletteBois;
+    $("#palettes").replaceChildren(...rep.piles.map((pile, cote) => {
+      const carte = el("div", "pile"), haut = el("div", "pile-tete"), libre = hMax - rep.hauteurs[cote];
+      haut.append(el("b", "", COTES[cote]), el("span", "", `${fmt(rep.hauteurs[cote])} / ${mm(hMax)}`));
+      carte.append(haut);
+      // De haut en bas, comme dans le camion
+      pile.map((p, niveau) => {
+        const l = el("div", "pal"), jauge = el("div", "jauge");
+        for (const i of p.ids) {
+          const c = parId.get(i), h = infos.get(i).hauteur, part = el("i", "", h / cap > 0.06 ? c.numero : "");
+          part.style.width = (h / cap) * 100 + "%"; part.style.background = couleur(c);
+          part.title = `${c.nom} : ${mm(h)}`;
+          jauge.append(part);
+        }
+        const reste = Math.min(cap - p.charge, libre);
+        l.append(el("b", "", nomPalette(cote, niveau)), jauge,
+          el("span", "", mm(p.charge)), el("small", "", reste < 0.005 ? "pleine" : `reste ${fmt(reste)}`));
+        return l;
+      }).reverse().forEach(l => carte.append(l));
+      const nouvelle = Math.min(cap, libre - bois);
+      carte.append(el("p", "reste", nouvelle < 0.005 ? "Plus de place pour une nouvelle palette"
+        : `Nouvelle palette possible : ${mm(nouvelle)} de panneaux`));
       return carte;
     }));
 

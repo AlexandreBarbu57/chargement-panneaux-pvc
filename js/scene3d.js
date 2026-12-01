@@ -87,13 +87,13 @@
   // ---------- Positions ----------
   const SOL = 1.15; // hauteur du plancher de la remorque
   const X_FER = 0.05;
-  let R, F, P, CAP, X_BOIS;
+  let R, F, P, HMAX, X_BOIS;
   // Relit CONFIG : appelé au démarrage et à chaque changement de réglage
   function mesurer() {
     R = { L: CONFIG.remorque.longueur * M, l: CONFIG.remorque.largeur * M, h: CONFIG.remorque.hauteur * M };
     F = { L: CONFIG.fer.longueur * M, l: CONFIG.fer.largeur * M, h: CONFIG.fer.hauteur * M, nl: CONFIG.fer.enLargeur, nh: CONFIG.fer.enHauteur };
     P = { L: CONFIG.paletteBois.longueur * M, l: CONFIG.paletteBois.largeur * M, h: CONFIG.hauteurPaletteBois * M };
-    CAP = CONFIG.hauteurMaxPanneaux * M;
+    HMAX = CONFIG.hauteurMaxChargement * M;
     // 40 cm de jeu derrière les palettes fer, moins si la remorque est juste en longueur
     X_BOIS = X_FER + F.L + Math.min(0.4, Math.max(0.05, R.L - X_FER - F.L - P.L));
   }
@@ -208,7 +208,7 @@
 
       this.mesures();
       this.cam = JSON.parse(JSON.stringify(this.vues.perspective));
-      this.palettes = []; this.zones = []; this.etiquettes = []; this.surbrillance = null;
+      this.piles = [[], []]; this.zones = []; this.etiquettes = []; this.surbrillance = null;
       this.evenements();
       new ResizeObserver(() => this.dessiner()).observe(canvas);
       canvas.addEventListener("webglcontextlost", e => e.preventDefault());
@@ -264,18 +264,17 @@
       return { tri: faire(m.tri), lig: faire(m.lig) };
     }
 
-    // palettes : [{ numero, hauteur, blocs: [{ commandeId, couleur, hauteur, epaisseur, texte }] }]
-    afficher(palettes) { this.palettes = palettes; this.reconstruire(); }
+    // piles : [gauche, droite], chacune = [{ nom, blocs: [{ commandeId, couleur, hauteur, epaisseur, texte }] }] de bas en haut
+    afficher(piles) { this.piles = piles; this.reconstruire(); }
     surligner(id) { if (id !== this.surbrillance) { this.surbrillance = id; this.reconstruire(); } }
 
     reconstruire() {
       const m = new Maillage();
       this.zones = []; this.etiquettes = [];
       for (let cote = 0; cote < 2; cote++) {
+        const z = zPalette(cote);
         let y = SOL;
-        const z = zPalette(cote), pile = [this.palettes[cote], this.palettes[cote + 2]].filter(p => p && p.hauteur > 0);
-        if (!pile.length) m.contourTirets([X_BOIS, SOL + 0.005, z], [X_BOIS + P.L, SOL + 0.005, z + P.l], ENCRE, 0.55);
-        pile.forEach((pal, rang) => {
+        for (const pal of this.piles[cote]) {
           const y0 = y;
           paletteBois(m, X_BOIS, y, z);
           y += P.h;
@@ -287,12 +286,11 @@
             this.zones.push({ a, b: c, texte: b.texte });
             y += h;
           }
-          this.etiquettes.push({ p: [X_BOIS + P.L, (y0 + y) / 2, z + P.l / 2], texte: "P" + pal.numero });
-          if (rang === pile.length - 1) {
-            const max = y0 + P.h + CAP;
-            if (max - y > 0.02) m.contourTirets([X_BOIS, y, z], [X_BOIS + P.L, max, z + P.l], ENCRE, 0.3);
-          }
-        });
+          this.etiquettes.push({ p: [X_BOIS + P.L, (y0 + y) / 2, z + P.l / 2], texte: pal.nom });
+        }
+        if (y === SOL) m.contourTirets([X_BOIS, SOL + 0.005, z], [X_BOIS + P.L, SOL + 0.005, z + P.l], ENCRE, 0.55);
+        // Place restante jusqu'à la hauteur maximum
+        if (SOL + HMAX - y > 0.02) m.contourTirets([X_BOIS, y, z], [X_BOIS + P.L, SOL + HMAX, z + P.l], ENCRE, 0.3);
       }
       this.liberer(this.dynamique);
       this.dynamique = this.envoyer(m);
