@@ -1,9 +1,10 @@
 # Chargement panneaux PVC
 
-Deux petits outils pour préparer les camions de panneaux PVC.
+Trois petits outils pour préparer les camions de panneaux PVC.
 
-- **Chargement** : saisir les commandes (en unités ou en m²), les répartir sur les palettes et voir le camion en 3D.
+- **Hauteur totale** : additionner des hauteurs de panneaux (épaisseur x nombre, ligne par ligne).
 - **Panneaux vers m²** : convertir un nombre de panneaux en surface à saisir dans le logiciel (3 décimales).
+- **Chargement** : saisir les commandes (en unités ou en m²), les répartir sur les palettes et voir le camion en 3D.
 
 ## Utilisation
 
@@ -15,12 +16,17 @@ Les saisies restent dans le navigateur de l'utilisateur, rien n'est envoyé.
 - 9 palettes fer à l'avant (6 m x 0,80 m x 0,75 m, 3 en largeur, 3 en hauteur), toujours présentes.
 - Les palettes de panneaux forment 2 piles à l'arrière : gauche et droite, une seule en profondeur.
 - Le nombre de palettes par pile est libre : seule compte la hauteur totale, 2540 mm au maximum, palettes bois comprises.
+- Chaque ligne a une largeur de panneau : 900, 1150 ou 1300 mm. La palette bois prend la largeur du panneau le plus large.
+- Les deux piles doivent tenir côte à côte dans la remorque (2480 mm par défaut) : deux piles de 1300 ne passent pas, une pile de 1300 et une de 1150 ou 900 passent.
+- Dans une pile, les palettes les plus larges sont en bas.
 - 1120 mm de panneaux au maximum par palette, plus 150 mm de palette bois.
 - Une commande reste toujours entière sur une seule palette.
 - Les panneaux sont empilés un par un : hauteur = nombre x épaisseur.
 - En m², une surface qui ne tombe pas juste est arrondie au panneau supérieur, avec un avertissement.
 
-La répartition automatique charge le plus de commandes possible, puis utilise le moins de palettes possible.
+Les commandes sont chargées dans l'ordre de saisie. Si une commande ne tient pas, elle est refusée avec une alerte : elle ne fait jamais sortir une commande saisie avant elle.
+Les palettes peuvent en revanche être réorganisées pour lui faire de la place, en utilisant le moins de palettes possible.
+Deux indications donnent la hauteur totale des panneaux et celle des panneaux avec les palettes bois.
 Une commande peut aussi être imposée à gauche ou à droite.
 
 L'ordre de livraison n'est pas géré : il reste du ressort du service logistique.

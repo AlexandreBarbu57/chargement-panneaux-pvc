@@ -37,14 +37,16 @@
     }
     const complete = !!(epaisseur && nombre);
     const hauteur = complete ? Math.round(epaisseur * nombre * 100) / 100 : 0;
-    return { epaisseur, nombre, exact, juste, erreur, complete, hauteur };
+    const largeur = lireNombre(ligne.largeurPanneau) || CONFIG.largeurDefaut;
+    return { epaisseur, nombre, exact, juste, erreur, complete, hauteur, largeur };
   }
 
   function calculCommande(commande) {
     const lignes = commande.lignes.map(calculLigne);
     const hauteur = Math.round(lignes.reduce((t, l) => t + l.hauteur, 0) * 100) / 100;
     const panneaux = lignes.reduce((t, l) => t + (l.complete ? l.nombre : 0), 0);
-    return { lignes, hauteur, panneaux, complete: lignes.every(l => l.complete) };
+    const largeur = Math.max(0, ...lignes.filter(l => l.complete).map(l => l.largeur));
+    return { lignes, hauteur, panneaux, largeur, complete: lignes.every(l => l.complete) };
   }
 
   /*
@@ -52,113 +54,153 @@
    * - une commande n'est jamais coupée : elle est entière sur une palette ;
    * - une palette porte au maximum « capacite » mm de panneaux ;
    * - une pile (palettes bois comprises) ne dépasse pas « hauteurMax » ;
-   * - le nombre de palettes par pile est libre.
-   * commandes : [{ id, hauteur, cote }] (cote : 0 ou 1 si imposé, sinon null)
-   * Priorités : 1. charger le plus de commandes, 2. utiliser le moins de palettes,
-   * 3. charger la plus grande hauteur, 4. garder l'ordre de saisie.
+   * - les deux piles tiennent côte à côte dans « largeurMax » (une pile a la largeur de ses panneaux les plus larges) ;
+   * - le nombre de palettes par pile est libre, les plus larges en bas.
+   * commandes : [{ id, hauteur, largeur, cote }] (cote : 0 ou 1 si imposé, sinon null)
+   * Les commandes sont acceptées dans l'ordre de saisie : une nouvelle commande ne fait jamais
+   * sortir une commande précédente, mais les palettes peuvent être réorganisées pour lui faire place.
+   * Ensuite, on utilise le moins de palettes possible.
    */
   function repartir(commandes, options) {
     const o = options || {};
     const cap = o.capacite || CONFIG.hauteurMaxPanneaux;
     const bois = o.bois || CONFIG.hauteurPaletteBois;
     const hMax = o.hauteurMax || CONFIG.hauteurMaxChargement;
-    const limite = o.limite || 400000;
+    const limite = o.limite || 400000, limiteEssai = o.limiteEssai || 40000;
+    const lMax = o.largeurMax || CONFIG.remorque.largeur;
+    const large = c => c.largeur || CONFIG.largeurDefaut;
     const refus = {}, liste = [];
 
     for (const c of commandes) {
       if (!(c.hauteur > 0)) continue;
       if (c.hauteur > cap + EPS || c.hauteur + bois > hMax + EPS) refus[c.id] = "trop-haute";
+      else if (large(c) > lMax + EPS) refus[c.id] = "largeur";
       else liste.push(c);
     }
 
     // État courant : liste de palettes { cote, charge, rangs } et hauteur des 2 piles
-    let pals = [], haut = [0, 0];
-    const admet = (c, cote) => c.cote == null || c.cote === cote;
+    let pals = [], haut = [0, 0], larg = [0, 0];
+    const admet = (c, cote) => (c.cote == null || c.cote === cote) && Math.max(larg[cote], large(c)) + larg[1 - cote] <= lMax + EPS;
     const accepte = (p, c) => admet(c, p.cote) && p.charge + c.hauteur <= cap + EPS && haut[p.cote] + c.hauteur <= hMax + EPS;
     const ouvrable = (c, cote) => admet(c, cote) && haut[cote] + bois + c.hauteur <= hMax + EPS;
-    const copie = () => pals.map(p => ({ cote: p.cote, charge: p.charge, rangs: p.rangs.slice() }));
-    const note = () => {
-      const charges = pals.reduce((t, p) => t + p.rangs.length, 0);
-      return [liste.length - charges, pals.length, -pals.reduce((t, p) => t + p.charge, 0)];
-    };
-    const meilleur = (a, b) => {
-      for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > EPS) return a[i] < b[i];
-      return false;
-    };
+    const copie = l => l.map(p => ({ cote: p.cote, charge: p.charge, rangs: p.rangs.slice() }));
+    const minPalettes = rangs => Math.ceil(rangs.reduce((t, i) => t + liste[i].hauteur, 0) / cap - EPS);
 
-    // Départ : dans l'ordre de saisie, première palette qui convient, sinon nouvelle palette sur la pile la plus basse
+    // Cherche une répartition de toutes les commandes « rangs » en moins de « borne » palettes.
+    // premier : s'arrête à la première trouvée, sinon continue jusqu'à la meilleure.
+    function chercher(rangs, borne, premier, max) {
+      const ordre = rangs.slice().sort((a, b) => liste[b].hauteur - liste[a].hauteur || a - b);
+      const coteLibre = rangs.every(i => liste[i].cote == null), mini = minPalettes(rangs);
+      const avant = [pals, haut, larg];
+      let trouvee = null, noeuds = 0, fini = false;
+      pals = []; haut = [0, 0]; larg = [0, 0];
+      (function explorer(k) {
+        if (fini || pals.length >= borne) return;
+        if (noeuds++ > max) { fini = true; return; }
+        if (k === ordre.length) {
+          trouvee = copie(pals); borne = pals.length;
+          if (premier || borne <= mini) fini = true;
+          return;
+        }
+        const i = ordre[k], c = liste[i], vues = [];
+        for (const p of pals.slice()) {
+          if (!accepte(p, c) || vues.some(v => v.cote === p.cote && Math.abs(v.charge - p.charge) < EPS)) continue;
+          vues.push({ cote: p.cote, charge: p.charge });
+          const l = larg[p.cote];
+          p.charge += c.hauteur; haut[p.cote] += c.hauteur; p.rangs.push(i); larg[p.cote] = Math.max(l, large(c));
+          explorer(k + 1);
+          p.charge -= c.hauteur; haut[p.cote] -= c.hauteur; p.rangs.pop(); larg[p.cote] = l;
+        }
+        for (const cote of [0, 1]) {
+          if (!ouvrable(c, cote) || (cote === 1 && coteLibre && !pals.length)) continue;
+          const l = larg[cote];
+          pals.push({ cote, charge: c.hauteur, rangs: [i] }); haut[cote] += bois + c.hauteur; larg[cote] = Math.max(l, large(c));
+          explorer(k + 1);
+          pals.pop(); haut[cote] -= bois + c.hauteur; larg[cote] = l;
+        }
+      })(0);
+      [pals, haut, larg] = avant;
+      return trouvee;
+    }
+
+    // Une par une, dans l'ordre de saisie
+    const acceptees = [];
+    let amelioree = false;
     liste.forEach((c, i) => {
+      // Sans rien bouger : première palette qui convient, sinon nouvelle palette sur la pile la plus basse
       let p = pals.find(x => accepte(x, c));
       if (!p) {
         const cote = (haut[0] <= haut[1] + EPS ? [0, 1] : [1, 0]).find(k => ouvrable(c, k));
-        if (cote === undefined) return;
-        p = { cote, charge: 0, rangs: [] };
-        pals.push(p); haut[cote] += bois;
+        if (cote !== undefined) {
+          p = { cote, charge: 0, rangs: [] };
+          pals.push(p); haut[cote] += bois;
+        }
       }
-      p.charge += c.hauteur; haut[p.cote] += c.hauteur; p.rangs.push(i);
-    });
-    let solution = copie(), score = note(), amelioree = false;
-
-    // Puis recherche d'une meilleure répartition, de la commande la plus haute à la plus petite
-    const total = liste.reduce((t, c) => t + c.hauteur, 0);
-    const minPalettes = Math.ceil(total / cap - EPS);
-    const ordre = liste.map((_, i) => i).sort((a, b) => liste[b].hauteur - liste[a].hauteur || a - b);
-    const coteLibre = liste.every(c => c.cote == null);
-    let noeuds = 0;
-    pals = []; haut = [0, 0];
-
-    (function explorer(k, restantes) {
-      if ((score[0] === 0 && score[1] <= minPalettes) || noeuds++ > limite) return;
-      if (restantes > score[0]) return;
-      if (restantes === score[0] && (pals.length > score[1] || (restantes === 0 && pals.length === score[1]))) return;
-      if (k === ordre.length) {
-        const s = note();
-        if (meilleur(s, score)) { score = s; solution = copie(); amelioree = true; }
+      if (p) {
+        p.charge += c.hauteur; haut[p.cote] += c.hauteur; p.rangs.push(i);
+        larg[p.cote] = Math.max(larg[p.cote], large(c));
+        acceptees.push(i);
         return;
       }
-      const i = ordre[k], c = liste[i], vues = [];
-      for (const p of pals.slice()) {
-        if (!accepte(p, c) || vues.some(v => v.cote === p.cote && Math.abs(v.charge - p.charge) < EPS)) continue;
-        vues.push({ cote: p.cote, charge: p.charge });
-        p.charge += c.hauteur; haut[p.cote] += c.hauteur; p.rangs.push(i);
-        explorer(k + 1, restantes);
-        p.charge -= c.hauteur; haut[p.cote] -= c.hauteur; p.rangs.pop();
+      // Sinon en réorganisant tout, si le volume total le permet
+      const essai = acceptees.concat(i);
+      const hauteur = essai.reduce((t, k) => t + liste[k].hauteur, 0) + minPalettes(essai) * bois;
+      const s = hauteur <= 2 * hMax + EPS ? chercher(essai, Infinity, true, limiteEssai) : null;
+      if (!s) return;
+      pals = s; haut = [0, 0]; larg = [0, 0]; amelioree = true;
+      for (const x of pals) {
+        haut[x.cote] += bois + x.charge;
+        larg[x.cote] = Math.max(larg[x.cote], ...x.rangs.map(k => large(liste[k])));
       }
-      for (const cote of [0, 1]) {
-        if (!ouvrable(c, cote) || (cote === 1 && coteLibre && !pals.length)) continue;
-        pals.push({ cote, charge: c.hauteur, rangs: [i] }); haut[cote] += bois + c.hauteur;
-        explorer(k + 1, restantes);
-        pals.pop(); haut[cote] -= bois + c.hauteur;
-      }
-      explorer(k + 1, restantes + 1);
-    })(0, 0);
+      acceptees.push(i);
+    });
+    let solution = copie(pals);
 
-    // Les palettes suivent l'ordre de saisie, de bas en haut
-    for (const p of solution) p.rangs.sort((a, b) => a - b);
-    solution.sort((a, b) => a.rangs[0] - b.rangs[0]);
-    if (amelioree) equilibrer(solution, liste, bois, hMax);
+    // Puis le moins de palettes possible pour les commandes acceptées
+    if (solution.length > minPalettes(acceptees)) {
+      const s = chercher(acceptees, solution.length, false, limite);
+      if (s) { solution = s; amelioree = true; }
+    }
+
+    // De bas en haut : les plus larges d'abord, puis l'ordre de saisie. Pareil pour les commandes d'une palette.
+    for (const p of solution) {
+      p.rangs.sort((a, b) => large(liste[b]) - large(liste[a]) || a - b);
+      p.largeur = large(liste[p.rangs[0]]);
+      p.premier = Math.min(...p.rangs);
+    }
+    solution.sort((a, b) => a.premier - b.premier);
+    if (amelioree) equilibrer(solution, liste, bois, hMax, lMax);
+    solution.sort((a, b) => b.largeur - a.largeur || a.premier - b.premier);
 
     const piles = [0, 1].map(cote => solution.filter(p => p.cote === cote).map(p => ({
-      charge: Math.round(p.charge * 100) / 100, ids: p.rangs.map(i => liste[i].id)
+      charge: Math.round(p.charge * 100) / 100, largeur: p.largeur, ids: p.rangs.map(i => liste[i].id)
     })));
+    const largeurs = piles.map(pile => Math.max(0, ...pile.map(p => p.largeur)));
     const affectation = {};
     piles.forEach((pile, cote) => pile.forEach((p, niveau) => p.ids.forEach(id => { affectation[id] = { cote, niveau }; })));
-    for (const c of liste) if (!affectation[c.id]) refus[c.id] = c.cote == null ? "plus-de-place" : "cote-impose";
+    const exclues = liste.filter(c => !affectation[c.id]);
+    // La largeur est en cause si la commande passerait sans cette limite
+    const sansLargeur = exclues.length && lMax !== Infinity ? repartir(commandes, Object.assign({}, o, { largeurMax: Infinity })) : null;
+    for (const c of exclues) refus[c.id] = sansLargeur && sansLargeur.affectation[c.id] ? "largeur" : c.cote == null ? "plus-de-place" : "cote-impose";
     const hauteurs = piles.map(pile => Math.round(pile.reduce((t, p) => t + bois + p.charge, 0) * 100) / 100);
-    return { affectation, refus, piles, hauteurs };
+    return { affectation, refus, piles, hauteurs, largeurs };
   }
 
   // Répartit les palettes déjà composées pour que les deux piles soient de hauteur proche
-  function equilibrer(pals, liste, bois, hMax) {
+  function equilibrer(pals, liste, bois, hMax, lMax) {
     if (pals.length > 12) return;
     const impose = pals.map(p => { const c = p.rangs.map(i => liste[i]).find(x => x.cote != null); return c ? c.cote : null; });
     let choix = null, mini = Infinity;
     for (let m = 0; m < 1 << pals.length; m++) {
-      const h = [0, 0];
+      const h = [0, 0], w = [0, 0];
       let ok = true;
-      pals.forEach((p, i) => { const k = (m >> i) & 1; if (impose[i] != null && impose[i] !== k) ok = false; h[k] += bois + p.charge; });
+      pals.forEach((p, i) => {
+        const k = (m >> i) & 1;
+        if (impose[i] != null && impose[i] !== k) ok = false;
+        h[k] += bois + p.charge; w[k] = Math.max(w[k], p.largeur);
+      });
       const max = Math.max(h[0], h[1]);
-      if (ok && max <= hMax + EPS && max < mini - EPS) { mini = max; choix = m; }
+      if (ok && w[0] + w[1] <= lMax + EPS && max <= hMax + EPS && max < mini - EPS) { mini = max; choix = m; }
     }
     if (choix != null) pals.forEach((p, i) => { p.cote = (choix >> i) & 1; });
   }

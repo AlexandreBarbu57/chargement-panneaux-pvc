@@ -12,13 +12,24 @@
 <header class="barre">
   <h1>Chargement panneaux PVC</h1>
   <nav role="tablist" aria-label="Outils">
-    <button role="tab" id="onglet-chargement" aria-controls="chargement" aria-selected="true">Chargement</button>
+    <button role="tab" id="onglet-hauteur" aria-controls="hauteur" aria-selected="true">Hauteur totale</button>
     <button role="tab" id="onglet-convertisseur" aria-controls="convertisseur" aria-selected="false">Panneaux vers m²</button>
+    <button role="tab" id="onglet-chargement" aria-controls="chargement" aria-selected="false">Chargement</button>
     <button role="tab" id="onglet-reglages" aria-controls="reglages" aria-selected="false">Réglages</button>
   </nav>
 </header>
 
-<main id="chargement" role="tabpanel" aria-labelledby="onglet-chargement" class="chargement">
+<main id="hauteur" role="tabpanel" aria-labelledby="onglet-hauteur" class="page">
+  <div class="tete">
+    <h2>Hauteur totale des panneaux</h2>
+    <button class="lien" id="vider-hauteurs" type="button">Tout effacer</button>
+  </div>
+  <div id="hauteurs"></div>
+  <button class="ajouter" id="ajouter-hauteur" type="button"><span aria-hidden="true">+</span> Ajouter une ligne</button>
+  <div class="grand-total" role="status"><span>Hauteur totale<small id="total-panneaux"></small></span><b id="total-hauteur"></b></div>
+</main>
+
+<main id="chargement" role="tabpanel" aria-labelledby="onglet-chargement" class="chargement" hidden>
   <section class="colonne" id="colonne-commandes" aria-label="Commandes">
     <div class="tete">
       <h2>Commandes</h2>
@@ -52,12 +63,14 @@
       </div>
       <p id="sans3d" hidden>La vue 3D n’est pas disponible sur ce navigateur. Les palettes ci-dessous restent à jour.</p>
     </div>
-    <div id="alerte" role="status"></div>
+    <div id="alerte" role="alert"></div>
+    <div id="info-largeur" role="status"></div>
+    <div id="totaux" class="totaux" aria-label="Hauteurs du chargement"></div>
     <div id="palettes" class="piles"></div>
   </section>
 </main>
 
-<main id="convertisseur" role="tabpanel" aria-labelledby="onglet-convertisseur" class="convertisseur" hidden>
+<main id="convertisseur" role="tabpanel" aria-labelledby="onglet-convertisseur" class="page" hidden>
   <div class="tete">
     <h2>Convertir un nombre de panneaux en m²</h2>
   </div>
@@ -104,7 +117,18 @@
       <label data-si="m2">Surface (m²)<input data-champ="m2" inputmode="decimal" autocomplete="off"></label>
       <label data-si="unite">Nombre de panneaux<input data-champ="nombre" inputmode="numeric" autocomplete="off"></label>
     </div>
+    <fieldset class="largeurs"><legend>Largeur des panneaux (mm)</legend></fieldset>
     <p class="ligne-alerte" hidden></p>
+  </div>
+</template>
+
+<template id="t-hauteur">
+  <div class="rang">
+    <label>Épaisseur<select data-champ="ep"></select></label>
+    <label data-autre>Autre (mm)<input data-champ="epAutre" inputmode="decimal" autocomplete="off"></label>
+    <label>Nombre de panneaux<input data-champ="nombre" inputmode="numeric" autocomplete="off"></label>
+    <div class="rang-resultat"><output></output><small></small></div>
+    <button class="suppr" type="button" aria-label="Supprimer la ligne" title="Supprimer la ligne">×</button>
   </div>
 </template>
 

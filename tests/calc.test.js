@@ -8,7 +8,7 @@ const assert = {
   notEqual(a, b) { if (a === b) throw new Error("valeurs identiques : " + a); }
 };
 const test = (nom, f) => { try { f(); resultats.push([true, nom]); } catch (e) { resultats.push([false, nom + " : " + e.message]); } };
-const cmd = (id, hauteur, cote = null) => ({ id, hauteur, cote });
+const cmd = (id, hauteur, cote = null, largeur = 1150) => ({ id, hauteur, cote, largeur });
 
 test("lecture des nombres", () => {
   assert.equal(C.lireNombre("12,5"), 12.5);
@@ -56,33 +56,42 @@ function verifier(cs, r) {
     assert.ok(h <= 2540);
     assert.equal(r.hauteurs[cote], h);
   });
+  const w = r.piles.map(pile => Math.max(0, ...pile.flatMap(p => p.ids.map(id => cs.find(c => c.id === id).largeur))));
+  assert.ok(w[0] + w[1] <= 2480);
+  for (const pile of r.piles) for (let i = 1; i < pile.length; i++) assert.ok(pile[i].largeur <= pile[i - 1].largeur);
   for (const c of cs) assert.ok(!!vus[c.id] !== !!r.refus[c.id]);
 }
-// Énumération complète : [commandes non chargées, palettes] optimal
-function forceBrute(cs) {
-  let best = [Infinity, Infinity];
+// Énumération complète : nombre minimum de palettes pour tout charger, Infinity si impossible
+function minBrut(cs) {
+  let best = Infinity;
   const pals = [];
-  (function f(k, reste) {
+  (function f(k) {
     if (k === cs.length) {
       for (let m = 0; m < 1 << pals.length; m++) {
-        const h = [0, 0];
+        const h = [0, 0], w = [0, 0];
         let ok = true;
         pals.forEach((p, i) => {
           const k2 = (m >> i) & 1;
           h[k2] += 150 + p.reduce((t, c) => t + c.hauteur, 0);
+          w[k2] = Math.max(w[k2], ...p.map(c => c.largeur));
           if (p.some(c => c.cote != null && c.cote !== k2)) ok = false;
         });
-        if (ok && h[0] <= 2540 && h[1] <= 2540 && (reste < best[0] || (reste === best[0] && pals.length < best[1]))) best = [reste, pals.length];
+        if (ok && w[0] + w[1] <= 2480 && h[0] <= 2540 && h[1] <= 2540) best = Math.min(best, pals.length);
       }
       return;
     }
     const c = cs[k];
-    f(k + 1, reste + 1);
     if (c.hauteur > 1120) return;
-    for (const p of pals.slice()) if (p.reduce((t, x) => t + x.hauteur, 0) + c.hauteur <= 1120) { p.push(c); f(k + 1, reste); p.pop(); }
-    pals.push([c]); f(k + 1, reste); pals.pop();
-  })(0, 0);
+    for (const p of pals.slice()) if (p.reduce((t, x) => t + x.hauteur, 0) + c.hauteur <= 1120) { p.push(c); f(k + 1); p.pop(); }
+    pals.push([c]); f(k + 1); pals.pop();
+  })(0);
   return best;
+}
+// Résultat attendu : on accepte dans l'ordre de saisie tout ce qui peut encore tenir
+function attendu(cs) {
+  const ok = [], non = [];
+  for (const c of cs) (minBrut(ok.concat(c)) < Infinity ? ok : non).push(c);
+  return [non.map(c => c.id).join(), ok.length ? minBrut(ok) : 0].join("/");
 }
 const nbPalettes = r => r.piles[0].length + r.piles[1].length;
 
@@ -116,14 +125,53 @@ test("côté imposé respecté", () => {
   const cs = [cmd("a", 800), cmd("b", 500, 1), cmd("c", 700, 1)], r = C.repartir(cs);
   verifier(cs, r); assert.equal(r.affectation.b.cote, 1); assert.equal(r.affectation.c.cote, 1);
 });
+test("largeurs : 2 x 1300 sur la même pile, jamais côte à côte", () => {
+  const cs = [cmd("a", 1000, null, 1300), cmd("b", 1000, null, 1300)], r = C.repartir(cs);
+  verifier(cs, r); assert.equal(r.affectation.a.cote, r.affectation.b.cote);
+});
+test("largeurs : 1300 à côté de 1150 ou 900, pile de 1300 complète puis refus", () => {
+  for (const l of [900, 1150]) {
+    const cs = [cmd("a", 1120, null, 1300), cmd("b", 1120, null, l), cmd("c", 1120, null, 1300), cmd("d", 1120, null, l), cmd("e", 100, null, 1300)], r = C.repartir(cs);
+    verifier(cs, r); assert.equal(Object.keys(r.refus).join(), "e");
+  }
+  const r = C.repartir([1, 2, 3].map(i => cmd("c" + i, 1120, null, 1300)));
+  assert.equal(r.refus.c3, "largeur");
+});
+test("largeurs : les 1150 déjà placés sont regroupés pour laisser une pile aux 1300", () => {
+  const cs = [cmd("a", 1120), cmd("b", 1120), cmd("c", 1120, null, 1300), cmd("d", 1120, null, 1300)], r = C.repartir(cs);
+  verifier(cs, r); assert.equal(Object.keys(r.refus).length, 0); assert.equal(r.affectation.a.cote, r.affectation.b.cote);
+});
+test("largeur d'une commande : celle de sa ligne la plus large, 1150 par défaut", () => {
+  const l = (n, w) => ({ mode: "unite", ep: "10", nombre: n, largeurPanneau: w });
+  assert.equal(C.calculCommande({ lignes: [l("5", "900"), l("5", "1300")] }).largeur, 1300);
+  assert.equal(C.calculCommande({ lignes: [l("5")] }).largeur, 1150);
+});
 let g = 7;
 const alea = () => (g = (g * 16807) % 2147483647) / 2147483647;
-const tirage = (n, max) => Array.from({ length: n }, (_, i) => cmd("c" + i, Math.ceil(alea() * max), alea() < 0.2 ? Math.floor(alea() * 2) : null));
-test("optimal : comparé à l'énumération complète sur 400 cas", () => {
+const tirage = (n, max) => Array.from({ length: n }, (_, i) => cmd("c" + i, Math.ceil(alea() * max), alea() < 0.2 ? Math.floor(alea() * 2) : null, [900, 1150, 1300][Math.floor(alea() * 3)]));
+test("priorité et nombre de palettes : comparés à l'énumération complète sur 400 cas", () => {
   for (let k = 0; k < 400; k++) {
-    const cs = tirage(1 + Math.floor(alea() * 7), 1150), r = C.repartir(cs), b = forceBrute(cs);
+    const cs = tirage(1 + Math.floor(alea() * 7), 1150), r = C.repartir(cs);
     verifier(cs, r);
-    assert.equal([Object.keys(r.refus).length, nbPalettes(r)].join(), b.join());
+    const refuses = cs.filter(c => r.refus[c.id]).map(c => c.id).join();
+    assert.equal([refuses, nbPalettes(r)].join("/"), attendu(cs));
+  }
+});
+test("camion plein : la dernière commande est refusée, même plus petite ou plus grande", () => {
+  for (const h of [300, 1120]) {
+    const cs = [1, 2, 3, 4].map(i => cmd("c" + i, 1100)).concat(cmd("der", h)), r = C.repartir(cs);
+    verifier(cs, r); assert.equal(Object.keys(r.refus).join(), "der"); assert.equal(r.refus.der, "plus-de-place");
+  }
+});
+test("ajouter une commande n'en fait jamais sortir une autre (100 chargements)", () => {
+  for (let k = 0; k < 100; k++) {
+    const cs = tirage(14, 900);
+    let avant = [];
+    for (let n = 1; n <= cs.length; n++) {
+      const r = C.repartir(cs.slice(0, n));
+      for (const id of avant) assert.ok(r.affectation[id]);
+      avant = Object.keys(r.affectation);
+    }
   }
 });
 let pire = 0;

@@ -56,6 +56,10 @@ input { font-variant-numeric: tabular-nums; }
 .bascule button { border: 0; background: #fff; padding: 4px 12px; min-height: 30px; font-size: 14px; }
 .bascule button[aria-pressed="true"] { background: var(--encre); color: #fff; }
 .champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; padding-right: 4px; align-items: end; }
+.largeurs { border: 0; padding: 0; margin: 8px 0 0; display: flex; gap: 4px 18px; align-items: center; flex-wrap: wrap; }
+.largeurs legend { float: left; padding: 0; margin-right: 2px; font-size: 12.5px; color: var(--encre2); }
+.largeurs label { display: flex; align-items: center; gap: 6px; color: var(--encre); font-size: 15px; min-height: 28px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.largeurs input { width: 18px; height: 18px; margin: 0; accent-color: var(--encre); cursor: pointer; }
 .ligne-alerte { color: var(--ambre); font-size: 13.5px; margin-top: 6px; }
 .commande-pied { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--trait); padding: 8px 12px; gap: 12px; background: #f6f8f9; }
 .commande-total { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
@@ -73,15 +77,24 @@ input { font-variant-numeric: tabular-nums; }
 .vues button + button { border-left: 1px solid var(--trait); }
 .vues button:hover { background: var(--fond); }
 #sans3d { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; }
-#alerte:not(:empty) { background: var(--rouge); color: #fff; padding: 10px 20px; font-weight: 600; }
+#alerte:not(:empty) { background: var(--rouge); color: #fff; padding: 8px 20px; max-height: 96px; overflow-y: auto; flex: none; }
+#alerte p { padding: 2px 0; }
+#info-largeur:not(:empty) { background: #fff4d6; color: #5c3900; border-top: 1px solid #d9a400; padding: 8px 20px; font-size: 14px; flex: none; }
+.totaux { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--trait); border-top: 1px solid var(--trait); flex: none; }
+.indic { background: var(--encre); color: #fff; padding: 8px 20px 10px; display: grid; grid-template-columns: 1fr auto; gap: 0 12px; align-items: center; }
+.indic span { font-weight: 600; }
+.indic b { font: 700 26px/1.1 var(--titre); font-variant-numeric: tabular-nums; grid-row: span 2; white-space: nowrap; }
+.indic small { color: #c3ccd2; font-size: 13px; grid-column: 1; }
 
 .piles { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--trait); border-top: 1px solid var(--trait); max-height: 40%; overflow-y: auto; flex: none; }
 .pile { background: var(--carte); padding: 10px 20px 12px; min-width: 0; }
 .pile-tete { display: flex; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; align-items: baseline; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
 .pile-tete b { font: 700 17px var(--titre); }
+.pile-tete small { font-size: 14px; margin-left: auto; }
 .pile-tete span { font-weight: 600; }
-.pal { display: grid; grid-template-columns: 26px minmax(40px, 1fr) auto 82px; gap: 10px; align-items: center; padding: 3px 0; font-variant-numeric: tabular-nums; }
+.pal { display: grid; grid-template-columns: 26px 46px minmax(40px, 1fr) auto 82px; gap: 10px; align-items: center; padding: 3px 0; font-variant-numeric: tabular-nums; }
 .pal > b { font-family: var(--titre); }
+.pal small.larg { text-align: left; white-space: nowrap; }
 .pal small { color: var(--encre2); font-size: 13px; text-align: right; }
 .jauge { display: flex; height: 22px; background: var(--fond); border-radius: 3px; overflow: hidden; }
 .jauge i { font: 700 13px/22px var(--titre); color: #fff; text-align: center; overflow: hidden; box-shadow: inset -1px 0 #fff; }
@@ -95,8 +108,20 @@ input { font-variant-numeric: tabular-nums; }
 .groupe .erreur { display: block; color: var(--rouge); }
 #controle p { background: #fff4d6; border: 1px solid #d9a400; color: #5c3900; border-radius: 6px; padding: 9px 12px; margin-bottom: 10px; font-size: 14px; }
 
+/* Onglet hauteur totale */
+.rang { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(100px, .8fr) minmax(130px, 1fr) minmax(150px, 1.2fr) auto; gap: 12px; align-items: end; background: var(--carte); border: 1px solid var(--trait); border-radius: 8px; padding: 12px 12px 14px 16px; margin-bottom: 10px; }
+.rang label:nth-child(3) { grid-column: 3; }
+.rang-resultat { text-align: right; grid-column: 4; }
+.rang output { display: block; font: 700 24px/36px var(--titre); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rang small { color: var(--rouge); font-size: 12.5px; }
+.rang .suppr { grid-column: 5; }
+.grand-total { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--encre); color: #fff; border-radius: 8px; padding: 14px 20px; margin-top: 18px; }
+.grand-total span { font-weight: 600; font-size: 17px; }
+.grand-total small { display: block; font-weight: 400; font-size: 14px; color: #c3ccd2; }
+.grand-total b { font: 700 36px/1.1 var(--titre); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 /* Onglet convertisseur */
-.convertisseur { max-width: 980px; margin: 0 auto; padding: 32px 20px; }
+.page { max-width: 980px; margin: 0 auto; padding: 32px 20px; }
 .conversion { display: grid; grid-template-columns: 1fr 1fr 1fr minmax(170px, 1.3fr) auto auto; gap: 12px; align-items: end; background: var(--carte); border: 1px solid var(--trait); border-radius: 8px; padding: 16px; margin-bottom: 12px; }
 .conversion-resultat { text-align: right; min-width: 0; }
 .conversion output { display: block; font: 700 27px/36px var(--titre); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -112,10 +137,18 @@ input { font-variant-numeric: tabular-nums; }
   .colonne { border: 0; overflow: visible; padding: 16px; }
   .scene { flex: none; height: 44vh; }
   .piles { grid-template-columns: 1fr; max-height: none; }
+  .largeurs legend { width: 100%; }
+  .indic { grid-template-columns: 1fr; padding: 8px 16px 10px; align-content: start; }
+  .indic b { grid-row: auto; }
   .pile { padding: 8px 16px 10px; }
   .conversion { grid-template-columns: 1fr 1fr; }
+  .rang { grid-template-columns: 1fr 1fr auto; }
+  .rang label:nth-child(3), .rang-resultat, .rang .suppr { grid-column: auto; }
+  .rang-resultat { grid-column: 1 / 3; text-align: left; }
+  .grand-total b { font-size: 28px; }
+  .barre nav button { padding: 8px 10px; }
   .conversion-resultat { text-align: left; }
   .barre { padding: 0 16px; }
   .barre h1 { padding: 12px 0 0; }
-  .barre nav { width: 100%; margin-left: -14px; }
+  .barre nav { width: 100%; margin-left: -10px; }
 }
