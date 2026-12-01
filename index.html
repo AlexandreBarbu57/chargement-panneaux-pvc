@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chargement panneaux PVC</title>
+<meta name="description" content="Répartir les commandes de panneaux PVC sur les palettes du camion et convertir des panneaux en m².">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d2730'/%3E%3Cpath d='M6 22h20v3H6z' fill='%23c9a06a'/%3E%3Cpath d='M7 16h18v5H7z' fill='%23f2b705'/%3E%3Cpath d='M7 9h18v6H7z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="barre">
+  <h1>Chargement panneaux PVC</h1>
+  <nav role="tablist" aria-label="Outils">
+    <button role="tab" id="onglet-chargement" aria-controls="chargement" aria-selected="true">Chargement</button>
+    <button role="tab" id="onglet-convertisseur" aria-controls="convertisseur" aria-selected="false">Panneaux vers m²</button>
+    <button role="tab" id="onglet-reglages" aria-controls="reglages" aria-selected="false">Réglages</button>
+  </nav>
+</header>
+
+<main id="chargement" role="tabpanel" aria-labelledby="onglet-chargement" class="chargement">
+  <section class="colonne" id="colonne-commandes" aria-label="Commandes">
+    <div class="tete">
+      <h2>Commandes</h2>
+      <button class="lien" id="vider" type="button">Tout effacer</button>
+    </div>
+    <p id="vide">Ajoutez une commande, puis ses lignes de panneaux. Le camion se remplit au fur et à mesure.</p>
+    <div id="commandes"></div>
+    <button class="ajouter" id="ajouter-commande" type="button"><span aria-hidden="true">+</span> Ajouter une commande</button>
+  </section>
+
+  <section class="colonne" id="reglages" aria-label="Réglages" hidden>
+    <div class="tete">
+      <h2>Réglages</h2>
+      <button class="lien" id="reinitialiser" type="button">Valeurs d’origine</button>
+    </div>
+    <p class="note">Dimensions en mm, gardées sur cet ordinateur.</p>
+    <div id="controle" role="status"></div>
+    <div id="champs-reglages"></div>
+  </section>
+
+  <section class="vue" aria-label="Camion">
+    <div class="scene">
+      <canvas id="canvas" aria-label="Vue 3D du chargement du camion"></canvas>
+      <div id="etiquettes" aria-hidden="true"></div>
+      <div id="bulle" hidden></div>
+      <div class="vues" role="group" aria-label="Angle de vue">
+        <button type="button" data-vue="perspective">3D</button>
+        <button type="button" data-vue="cote">Côté</button>
+        <button type="button" data-vue="arriere">Arrière</button>
+        <button type="button" data-vue="dessus">Dessus</button>
+      </div>
+      <p id="sans3d" hidden>La vue 3D n’est pas disponible sur ce navigateur. Les palettes ci-dessous restent à jour.</p>
+    </div>
+    <div id="alerte" role="status"></div>
+    <div id="palettes" class="palettes"></div>
+  </section>
+</main>
+
+<main id="convertisseur" role="tabpanel" aria-labelledby="onglet-convertisseur" class="convertisseur" hidden>
+  <div class="tete">
+    <h2>Convertir un nombre de panneaux en m²</h2>
+  </div>
+  <div id="conversions"></div>
+  <div class="pied">
+    <button class="ajouter" id="ajouter-conversion" type="button"><span aria-hidden="true">+</span> Ajouter un panneau</button>
+    <p id="total-m2"></p>
+  </div>
+</main>
+
+<template id="t-commande">
+  <article class="commande">
+    <div class="commande-tete">
+      <span class="pastille"></span>
+      <input class="nom" type="text" aria-label="Nom de la commande" autocomplete="off">
+      <label class="choix-palette">Palette
+        <select class="palette"></select>
+      </label>
+      <button class="suppr" type="button" aria-label="Supprimer la commande" title="Supprimer la commande">×</button>
+    </div>
+    <div class="lignes"></div>
+    <div class="commande-pied">
+      <button class="lien ajouter-ligne" type="button">+ Ajouter une ligne</button>
+      <span class="commande-total"></span>
+    </div>
+    <p class="commande-alerte" hidden></p>
+  </article>
+</template>
+
+<template id="t-ligne">
+  <div class="ligne">
+    <div class="ligne-tete">
+      <div class="bascule" role="group" aria-label="Mode de saisie">
+        <button type="button" data-mode="unite">Unité</button><button type="button" data-mode="m2">m²</button>
+      </div>
+      <span class="ligne-resultat" aria-live="polite"></span>
+      <button class="suppr" type="button" aria-label="Supprimer la ligne" title="Supprimer la ligne">×</button>
+    </div>
+    <div class="champs">
+      <label>Épaisseur<select data-champ="ep"></select></label>
+      <label data-si="autre">Autre (mm)<input data-champ="epAutre" inputmode="decimal" autocomplete="off"></label>
+      <label data-si="m2">Longueur (mm)<input data-champ="longueur" inputmode="decimal" autocomplete="off"></label>
+      <label data-si="m2">Largeur (mm)<input data-champ="largeur" inputmode="decimal" autocomplete="off"></label>
+      <label data-si="m2">Surface (m²)<input data-champ="m2" inputmode="decimal" autocomplete="off"></label>
+      <label data-si="unite">Nombre de panneaux<input data-champ="nombre" inputmode="numeric" autocomplete="off"></label>
+    </div>
+    <p class="ligne-alerte" hidden></p>
+  </div>
+</template>
+
+<template id="t-conversion">
+  <div class="conversion">
+    <label>Longueur (mm)<input data-champ="longueur" inputmode="decimal" autocomplete="off"></label>
+    <label>Largeur (mm)<input data-champ="largeur" inputmode="decimal" autocomplete="off"></label>
+    <label>Nombre de panneaux<input data-champ="nombre" inputmode="numeric" autocomplete="off"></label>
+    <div class="conversion-resultat"><output></output><small></small></div>
+    <button class="copier" type="button">Copier</button>
+    <button class="suppr" type="button" aria-label="Supprimer cette conversion" title="Supprimer">×</button>
+  </div>
+</template>
+
+<script src="js/config.js"></script>
+<script src="js/calc.js"></script>
+<script src="js/scene3d.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
