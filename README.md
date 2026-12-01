@@ -20,7 +20,7 @@ Les saisies restent dans le navigateur de l'utilisateur, rien n'est envoyé.
 - Les deux piles doivent tenir côte à côte dans la remorque (2480 mm par défaut) : deux piles de 1300 ne passent pas, une pile de 1300 et une de 1150 ou 900 passent.
 - Dans une pile, les palettes les plus larges sont en bas.
 - 1120 mm de panneaux au maximum par palette, plus 150 mm de palette bois.
-- Une commande reste toujours entière sur une seule palette.
+- Une commande reste entière sur une palette si elle y tient. Au-delà de 1120 mm, elle est scindée par panneaux entiers sur plusieurs palettes, et chargée en totalité ou pas du tout.
 - Les panneaux sont empilés un par un : hauteur = nombre x épaisseur.
 - En m², une surface qui ne tombe pas juste est arrondie au panneau supérieur, avec un avertissement.
 

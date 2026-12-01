@@ -40,26 +40,39 @@ test("lignes : unité, m², autre épaisseur, incomplètes", () => {
 // Contrôle des règles, indépendant du calcul
 function verifier(cs, r) {
   const vus = {};
+  const largeur = x => x.lignes ? Math.max(...x.lignes.map(l => l.largeur)) : cs.find(c => c.id === x.id).largeur;
   r.piles.forEach((pile, cote) => {
     let h = 0;
     for (const p of pile) {
-      const somme = p.ids.reduce((t, id) => t + cs.find(c => c.id === id).hauteur, 0);
-      assert.ok(somme <= 1120 && somme > 0);
-      assert.equal(p.charge, somme);
-      for (const id of p.ids) {
-        assert.ok(!vus[id]); vus[id] = true;
-        const c = cs.find(x => x.id === id);
+      const somme = p.parts.reduce((t, x) => t + x.hauteur, 0);
+      assert.ok(somme <= 1120 + 1e-6 && somme > 0);
+      assert.ok(Math.abs(p.charge - somme) < 0.01);
+      for (const x of p.parts) {
+        const c = cs.find(y => y.id === x.id);
+        (vus[x.id] = vus[x.id] || []).push(x);
         assert.ok(c.cote == null || c.cote === cote);
+        if (x.lignes) assert.ok(Math.abs(x.hauteur - x.lignes.reduce((t, l) => t + l.nombre * l.epaisseur, 0)) < 0.01);
       }
       h += 150 + somme;
     }
-    assert.ok(h <= 2540);
-    assert.equal(r.hauteurs[cote], h);
+    assert.ok(h <= 2540 + 1e-6);
+    assert.ok(Math.abs(r.hauteurs[cote] - h) < 0.05);
   });
-  const w = r.piles.map(pile => Math.max(0, ...pile.flatMap(p => p.ids.map(id => cs.find(c => c.id === id).largeur))));
+  const w = r.piles.map(pile => Math.max(0, ...pile.flatMap(p => p.parts.map(largeur))));
   assert.ok(w[0] + w[1] <= 2480);
   for (const pile of r.piles) for (let i = 1; i < pile.length; i++) assert.ok(pile[i].largeur <= pile[i - 1].largeur);
-  for (const c of cs) assert.ok(!!vus[c.id] !== !!r.refus[c.id]);
+  for (const c of cs) {
+    assert.ok(!!vus[c.id] !== !!r.refus[c.id]);
+    if (!vus[c.id]) continue;
+    // Entière sur une palette si elle y tient, scindée sinon, sans perdre ni ajouter de panneau
+    assert.equal(vus[c.id].length > 1, c.hauteur > 1120);
+    assert.equal(r.affectation[c.id].length, vus[c.id].length);
+    if (c.lignes) {
+      const compte = l => l.reduce((t, x) => { const k = x.epaisseur + "/" + x.largeur; t[k] = (t[k] || 0) + x.nombre; return t; }, {});
+      const a = compte(c.lignes), b = compte(vus[c.id].flatMap(x => x.lignes));
+      assert.equal(Object.keys(a).sort().map(k => k + ":" + a[k]).join(), Object.keys(b).sort().map(k => k + ":" + b[k]).join());
+    } else assert.equal(vus[c.id][0].hauteur, c.hauteur);
+  }
 }
 // Énumération complète : nombre minimum de palettes pour tout charger, Infinity si impossible
 function minBrut(cs) {
@@ -95,9 +108,8 @@ function attendu(cs) {
 }
 const nbPalettes = r => r.piles[0].length + r.piles[1].length;
 
-test("1120 mm passe, 1121 mm ne passe pas", () => {
+test("1120 mm reste entière", () => {
   assert.ok(C.repartir([cmd("a", 1120)]).affectation.a);
-  assert.equal(C.repartir([cmd("a", 1121)]).refus.a, "trop-haute");
 });
 test("une commande reste entière : 600+600 va sur 2 palettes", () => {
   assert.equal(nbPalettes(C.repartir([cmd("a", 600), cmd("b", 600)])), 2);
@@ -123,11 +135,11 @@ test("réorganise quand l'ordre de saisie bloque", () => {
 });
 test("côté imposé respecté", () => {
   const cs = [cmd("a", 800), cmd("b", 500, 1), cmd("c", 700, 1)], r = C.repartir(cs);
-  verifier(cs, r); assert.equal(r.affectation.b.cote, 1); assert.equal(r.affectation.c.cote, 1);
+  verifier(cs, r); assert.equal(r.affectation.b[0].cote, 1); assert.equal(r.affectation.c[0].cote, 1);
 });
 test("largeurs : 2 x 1300 sur la même pile, jamais côte à côte", () => {
   const cs = [cmd("a", 1000, null, 1300), cmd("b", 1000, null, 1300)], r = C.repartir(cs);
-  verifier(cs, r); assert.equal(r.affectation.a.cote, r.affectation.b.cote);
+  verifier(cs, r); assert.equal(r.affectation.a[0].cote, r.affectation.b[0].cote);
 });
 test("largeurs : 1300 à côté de 1150 ou 900, pile de 1300 complète puis refus", () => {
   for (const l of [900, 1150]) {
@@ -139,7 +151,7 @@ test("largeurs : 1300 à côté de 1150 ou 900, pile de 1300 complète puis refu
 });
 test("largeurs : les 1150 déjà placés sont regroupés pour laisser une pile aux 1300", () => {
   const cs = [cmd("a", 1120), cmd("b", 1120), cmd("c", 1120, null, 1300), cmd("d", 1120, null, 1300)], r = C.repartir(cs);
-  verifier(cs, r); assert.equal(Object.keys(r.refus).length, 0); assert.equal(r.affectation.a.cote, r.affectation.b.cote);
+  verifier(cs, r); assert.equal(Object.keys(r.refus).length, 0); assert.equal(r.affectation.a[0].cote, r.affectation.b[0].cote);
 });
 test("largeur d'une commande : celle de sa ligne la plus large, 1150 par défaut", () => {
   const l = (n, w) => ({ mode: "unite", ep: "10", nombre: n, largeurPanneau: w });
@@ -173,6 +185,62 @@ test("ajouter une commande n'en fait jamais sortir une autre (100 chargements)",
       avant = Object.keys(r.affectation);
     }
   }
+});
+// Commandes avec lignes [épaisseur, nombre, largeur], pour les scissions
+const cmdL = (id, lignes, cote = null) => {
+  const l = lignes.map(([epaisseur, nombre, largeur = 1150]) => ({ epaisseur, nombre, largeur, hauteur: epaisseur * nombre }));
+  return { id, cote, lignes: l, hauteur: Math.round(l.reduce((t, x) => t + x.hauteur, 0) * 100) / 100, largeur: Math.max(...l.map(x => x.largeur)) };
+};
+const detail = (r, id) => r.affectation[id].map(x => x.lignes.map(l => l.nombre + "x" + l.epaisseur).join("+")).join(" | ");
+test("scission : 50 x 24 mm (1200) donne 46 + 4 panneaux sur 2 palettes", () => {
+  const cs = [cmdL("a", [[24, 50]])], r = C.repartir(cs);
+  verifier(cs, r); assert.equal(detail(r, "a"), "46x24 | 4x24"); assert.equal(nbPalettes(r), 2);
+});
+test("scission : les lignes restent entières quand c'est possible", () => {
+  const cs = [cmdL("a", [[24, 30], [20, 30]])], r = C.repartir(cs);
+  verifier(cs, r); assert.equal(detail(r, "a"), "30x24 | 30x20");
+});
+test("scission : le surplus partage une palette avec une autre commande", () => {
+  const cs = [cmdL("a", [[20, 40]]), cmdL("b", [[20, 66]])], r = C.repartir(cs);
+  verifier(cs, r); assert.equal(nbPalettes(r), 2);
+});
+test("scission : 4480 mm remplit le camion, 4500 mm est refusée", () => {
+  const cs = [cmdL("a", [[20, 224]])], r = C.repartir(cs);
+  verifier(cs, r); assert.equal(nbPalettes(r), 4); assert.equal(r.hauteurs.join(), "2540,2540");
+  assert.equal(C.repartir([cmdL("a", [[20, 225]])]).refus.a, "trop-haute");
+});
+test("scission : tout ou rien, jamais une partie seule", () => {
+  const cs = [cmdL("a", [[20, 168]]), cmdL("b", [[20, 100]]), cmdL("c", [[20, 10]])], r = C.repartir(cs);
+  verifier(cs, r); assert.equal(Object.keys(r.refus).join(), "b"); assert.ok(r.affectation.c);
+});
+test("scission : parties égales si les emplacements restants sont moyens", () => {
+  // Chaque pile : 1060 + 480 mm imposés, il reste 640 mm sur la seconde palette. 1120 + 20 ne rentre pas, 580 + 560 rentre.
+  const cs = [cmdL("a", [[20, 53]], 0), cmdL("b", [[20, 53]], 1), cmdL("c", [[20, 24]], 0), cmdL("d", [[20, 24]], 1), cmdL("e", [[10, 114]])], r = C.repartir(cs);
+  verifier(cs, r); assert.equal(detail(r, "e"), "58x10 | 56x10"); assert.equal(nbPalettes(r), 4);
+});
+test("scission et largeurs : une commande de 1300 scindée reste sur la même pile", () => {
+  const cs = [cmdL("a", [[24, 80, 1300]])], r = C.repartir(cs);
+  verifier(cs, r); assert.equal(new Set(r.affectation.a.map(x => x.cote)).size, 1);
+  const cs2 = [cmdL("a", [[20, 120, 1300]])];
+  verifier(cs2, C.repartir(cs2)); assert.equal(C.repartir(cs2).refus.a, "largeur");
+});
+test("scission : 300 chargements au hasard, règles et priorité respectées", () => {
+  const ep = [1.5, 2, 4, 6, 10, 15, 19, 20, 24, 28, 32];
+  let scindees = 0;
+  for (let k = 0; k < 300; k++) {
+    const cs = Array.from({ length: 1 + Math.floor(alea() * 7) }, (_, i) => cmdL("c" + i,
+      Array.from({ length: 1 + Math.floor(alea() * 3) }, () => [ep[Math.floor(alea() * ep.length)], Math.ceil(alea() * 60), [900, 1150, 1300][Math.floor(alea() * 3)]]),
+      alea() < 0.15 ? Math.floor(alea() * 2) : null));
+    let avant = [];
+    for (let n = 1; n <= cs.length; n++) {
+      const r = C.repartir(cs.slice(0, n));
+      verifier(cs.slice(0, n), r);
+      for (const id of avant) assert.ok(r.affectation[id]);
+      avant = Object.keys(r.affectation);
+      if (n === cs.length) scindees += Object.values(r.affectation).filter(x => x.length > 1).length;
+    }
+  }
+  assert.ok(scindees > 100);
 });
 let pire = 0;
 test("30 commandes : règles respectées et calcul en moins d'une seconde", () => {

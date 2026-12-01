@@ -207,17 +207,18 @@
   }
 
   const MESSAGES = {
-    "trop-haute": (c, i) => `${mm(i.hauteur)} de panneaux : dépasse ${mm(CONFIG.hauteurMaxPanneaux)}, cette commande ne tient pas sur une seule palette.`,
-    "cote-impose": c => `Pas assez de place dans la pile ${COTES[c.cote].toLowerCase()} pour cette commande entière.`,
+    "trop-haute": (c, i) => `${mm(i.hauteur)} de panneaux : même scindée, cette commande ne tient pas dans un camion vide.`,
+    "cote-impose": c => `Pas assez de place dans la pile ${COTES[c.cote].toLowerCase()} pour cette commande.`,
     "largeur": (c, i) => `Panneaux de ${mm(i.largeur)} : plus de place avec les deux piles côte à côte dans ${mm(CONFIG.remorque.largeur)}. Les commandes saisies avant sont prioritaires.`,
-    "plus-de-place": () => "Plus assez de place dans le camion pour cette commande entière. Les commandes saisies avant sont prioritaires."
+    "plus-de-place": () => "Plus assez de place dans le camion pour toute cette commande. Les commandes saisies avant sont prioritaires."
   };
 
   // Recalcule tout sans recréer les champs, pour ne pas perdre le curseur pendant la saisie.
   function actualiser() {
     sauver();
     const infos = new Map(etat.commandes.map(c => [c.id, Calc.calculCommande(c)]));
-    const rep = Calc.repartir(etat.commandes.map(c => ({ id: c.id, hauteur: infos.get(c.id).hauteur, largeur: infos.get(c.id).largeur, cote: c.cote })));
+    const rep = Calc.repartir(etat.commandes.map(c => ({ id: c.id, hauteur: infos.get(c.id).hauteur, largeur: infos.get(c.id).largeur, cote: c.cote,
+      lignes: infos.get(c.id).lignes.filter(l => l.complete).map(l => ({ epaisseur: l.epaisseur, nombre: l.nombre, largeur: l.largeur, hauteur: l.hauteur })) })));
 
     for (const c of etat.commandes) {
       const n = $(`.commande[data-id="${c.id}"]`), info = infos.get(c.id);
@@ -234,20 +235,28 @@
       n.classList.toggle("refusee", !!refus);
       const al = $(".commande-alerte", n);
       al.hidden = !refus; al.textContent = refus ? MESSAGES[refus](c, info) : "";
-      const p = rep.affectation[c.id];
-      $(".commande-total", n).textContent = info.hauteur
-        ? `${mm(info.hauteur)}${p ? ", palette " + nomPalette(p.cote, p.niveau) : ", non chargée"}` : "";
+      const ou = rep.affectation[c.id];
+      $(".commande-total", n).textContent = !info.hauteur ? "" : `${mm(info.hauteur)}, ` + (!ou ? "non chargée"
+        : ou.length > 1 ? `scindée sur ${ou.length} palettes` : `palette ${nomPalette(ou[0].cote, ou[0].niveau)}`);
+      // Commande scindée : ce qui va sur chaque palette
+      const sc = $(".commande-scission", n);
+      sc.hidden = !(ou && ou.length > 1);
+      sc.replaceChildren(...(sc.hidden ? [] : ou.map(x => {
+        const li = el("li");
+        li.append(el("b", "", nomPalette(x.cote, x.niveau)), el("span", "", x.lignes.map(l => `${fmt(l.nombre)} × ${fmt(l.epaisseur)} mm`).join(" + ")), el("span", "", mm(x.hauteur)));
+        return li;
+      })));
     }
 
     // Piles
     const parId = new Map(etat.commandes.map(c => [c.id, c]));
     if (scene) scene.afficher(rep.piles.map((pile, cote) => pile.map((p, niveau) => ({
       nom: nomPalette(cote, niveau), largeur: p.largeur,
-      blocs: p.ids.flatMap(i => {
-        const c = parId.get(i);
-        return infos.get(i).lignes.filter(l => l.complete).sort((a, b) => b.largeur - a.largeur).map(l => ({
-          commandeId: i, couleur: couleur(c), hauteur: l.hauteur, epaisseur: l.epaisseur, largeur: l.largeur,
-          texte: `${c.nom || "Commande " + c.numero}\n${fmt(l.nombre)} × ${fmt(l.epaisseur)} mm = ${mm(l.hauteur)}\nLargeur ${mm(l.largeur)}`
+      blocs: p.parts.flatMap(x => {
+        const c = parId.get(x.id), nb = rep.affectation[x.id].length;
+        return x.lignes.slice().sort((a, b) => b.largeur - a.largeur).map(l => ({
+          commandeId: x.id, couleur: couleur(c), hauteur: l.hauteur, epaisseur: l.epaisseur, largeur: l.largeur,
+          texte: `${c.nom || "Commande " + c.numero}${nb > 1 ? ` (partie ${x.partie + 1} sur ${nb})` : ""}\n${fmt(l.nombre)} × ${fmt(l.epaisseur)} mm = ${mm(l.hauteur)}\nLargeur ${mm(l.largeur)}`
         }));
       })
     }))));
@@ -262,8 +271,9 @@
       // De haut en bas, comme dans le camion
       pile.map((p, niveau) => {
         const l = el("div", "pal"), jauge = el("div", "jauge");
-        for (const i of p.ids) {
-          const c = parId.get(i), h = infos.get(i).hauteur, part = el("i", "", h / cap > 0.06 ? c.numero : "");
+        for (const x of p.parts) {
+          const c = parId.get(x.id), h = x.hauteur, nb = rep.affectation[x.id].length;
+          const part = el("i", "", h / cap > 0.06 ? c.numero + (nb > 1 && h / cap > 0.2 ? ` (${x.partie + 1}/${nb})` : "") : "");
           part.style.width = (h / cap) * 100 + "%"; part.style.background = couleur(c);
           part.title = `${c.nom} : ${mm(h)}`;
           jauge.append(part);
