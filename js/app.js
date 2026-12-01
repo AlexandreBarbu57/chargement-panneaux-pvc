@@ -87,6 +87,7 @@
     appliquerReglages();
     if (scene) scene.redimensionner();
     actualiser();
+    actualiserHauteurs();
     controler();
   }
 
@@ -380,8 +381,15 @@
       $("small", n).textContent = r.erreur || "";
       if (r.complete) { total += r.hauteur; nombre += r.nombre; }
     });
+    total = Math.round(total * 100) / 100;
+    // Simple alerte : la saisie reste possible au-delà de la limite
+    const max = Calc.capaciteCamion(), trop = total > max;
     $("#total-hauteur").textContent = mm(total);
-    $("#total-panneaux").textContent = nombre ? `${fmt(nombre)} ${nombre > 1 ? "panneaux" : "panneau"}` : "";
+    $("#total-panneaux").textContent = (nombre ? `${fmt(nombre)} ${nombre > 1 ? "panneaux" : "panneau"}, ` : "")
+      + `maximum dans le camion ${mm(max)}` + (trop || !nombre ? "" : `, reste ${mm(max - total)}`);
+    $(".grand-total").classList.toggle("depasse", trop);
+    const texte = trop ? `Hauteur maximum du camion dépassée de ${mm(total - max)} (${mm(total)} pour ${mm(max)} de panneaux).` : "";
+    if ($("#alerte-hauteur").textContent !== texte) $("#alerte-hauteur").textContent = texte;
   }
 
   function ajouterHauteur() {

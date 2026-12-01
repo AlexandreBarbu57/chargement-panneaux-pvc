@@ -124,6 +124,10 @@ input { font-variant-numeric: tabular-nums; }
 .grand-total small { display: block; font-weight: 400; font-size: 14px; color: #c3ccd2; }
 .grand-total b { font: 700 36px/1.1 var(--titre); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+.grand-total.depasse { background: var(--rouge); }
+.grand-total.depasse small { color: #fff; }
+#alerte-hauteur:not(:empty) { background: var(--rouge-fond); color: var(--rouge); border: 1px solid var(--rouge); border-radius: 8px; padding: 12px 20px; margin-top: 10px; font-weight: 600; }
+
 /* Onglet convertisseur */
 .page { max-width: 980px; margin: 0 auto; padding: 32px 20px; }
 .conversion { display: grid; grid-template-columns: 1fr 1fr 1fr minmax(170px, 1.3fr) auto auto; gap: 12px; align-items: end; background: var(--carte); border: 1px solid var(--trait); border-radius: 8px; padding: 16px; margin-bottom: 12px; }

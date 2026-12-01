@@ -49,6 +49,15 @@
     return { lignes, hauteur, panneaux, largeur, complete: lignes.every(l => l.complete) };
   }
 
+  // Hauteur de panneaux maximum dans le camion : 2 piles, avec le nombre de palettes qui en laisse le plus.
+  // Par défaut : 2 x 2540 - 4 palettes de 150 = 4 x 1120 = 4480 mm
+  function capaciteCamion() {
+    const { hauteurMaxPanneaux: cap, hauteurPaletteBois: bois, hauteurMaxChargement: hMax } = CONFIG;
+    let pile = 0;
+    for (let k = 1; k * bois < hMax; k++) pile = Math.max(pile, Math.min(k * cap, hMax - k * bois));
+    return 2 * pile;
+  }
+
   const arrondir = x => Math.round(x * 100) / 100;
 
   // Regroupe des morceaux de lignes en une partie de commande (les plus larges d'abord)
@@ -291,5 +300,5 @@
     if (choix != null) pals.forEach((p, i) => { p.cote = (choix >> i) & 1; });
   }
 
-  return { lireNombre, surfacePanneau, m2DepuisPanneaux, panneauxDepuisM2, calculLigne, calculCommande, decoupes, repartir };
+  return { lireNombre, surfacePanneau, m2DepuisPanneaux, panneauxDepuisM2, calculLigne, calculCommande, capaciteCamion, decoupes, repartir };
 });

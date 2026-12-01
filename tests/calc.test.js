@@ -242,6 +242,7 @@ test("scission : 300 chargements au hasard, règles et priorité respectées", (
   }
   assert.ok(scindees > 100);
 });
+test("capacité du camion : 4480 mm de panneaux", () => { assert.equal(C.capaciteCamion(), 4480); });
 let pire = 0;
 test("30 commandes : règles respectées et calcul en moins d'une seconde", () => {
   for (let k = 0; k < 60; k++) {

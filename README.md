@@ -2,7 +2,7 @@
 
 Trois petits outils pour préparer les camions de panneaux PVC.
 
-- **Hauteur totale** : additionner des hauteurs de panneaux (épaisseur x nombre, ligne par ligne).
+- **Hauteur totale** : additionner des hauteurs de panneaux (épaisseur x nombre, ligne par ligne), avec une alerte au-delà de 4480 mm, sans bloquer la saisie.
 - **Panneaux vers m²** : convertir un nombre de panneaux en surface à saisir dans le logiciel (3 décimales).
 - **Chargement** : saisir les commandes (en unités ou en m²), les répartir sur les palettes et voir le camion en 3D.
 
