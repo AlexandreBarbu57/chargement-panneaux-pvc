@@ -13,7 +13,7 @@
   <h1>Chargement panneaux PVC</h1>
   <nav role="tablist" aria-label="Outils">
     <button role="tab" id="onglet-hauteur" aria-controls="hauteur" aria-selected="true">Hauteur totale</button>
-    <button role="tab" id="onglet-convertisseur" aria-controls="convertisseur" aria-selected="false">Panneaux vers m²</button>
+    <button role="tab" id="onglet-convertisseur" aria-controls="convertisseur" aria-selected="false">Panneaux ⇄ m²</button>
     <button role="tab" id="onglet-chargement" aria-controls="chargement" aria-selected="false">Chargement</button>
     <button role="tab" id="onglet-reglages" aria-controls="reglages" aria-selected="false">Réglages</button>
   </nav>
@@ -26,7 +26,7 @@
   </div>
   <div id="hauteurs"></div>
   <button class="ajouter" id="ajouter-hauteur" type="button"><span aria-hidden="true">+</span> Ajouter une ligne</button>
-  <div class="grand-total" role="status"><span>Hauteur totale<small id="total-panneaux"></small></span><b id="total-hauteur"></b></div>
+  <div class="grand-total" role="status"><span>Hauteur totale<small id="total-palettes"></small><small id="total-panneaux"></small></span><b id="total-hauteur"></b></div>
   <p id="alerte-hauteur" role="alert"></p>
 </main>
 
@@ -73,11 +73,12 @@
 
 <main id="convertisseur" role="tabpanel" aria-labelledby="onglet-convertisseur" class="page" hidden>
   <div class="tete">
-    <h2>Convertir un nombre de panneaux en m²</h2>
+    <h2>Convertir des panneaux en m², ou des m² en panneaux</h2>
+    <p class="aide">Surface d’un panneau arrondie à 2 décimales au centième supérieur, puis multipliée par le nombre de panneaux.</p>
   </div>
   <div id="conversions"></div>
   <div class="pied">
-    <button class="ajouter" id="ajouter-conversion" type="button"><span aria-hidden="true">+</span> Ajouter un panneau</button>
+    <button class="ajouter" id="ajouter-conversion" type="button"><span aria-hidden="true">+</span> Ajouter une conversion</button>
     <p id="total-m2"></p>
   </div>
 </main>
@@ -129,16 +130,24 @@
     <label>Épaisseur<select data-champ="ep"></select></label>
     <label data-autre>Autre (mm)<input data-champ="epAutre" inputmode="decimal" autocomplete="off"></label>
     <label>Nombre de panneaux<input data-champ="nombre" inputmode="numeric" autocomplete="off"></label>
-    <div class="rang-resultat"><output></output><small></small></div>
+    <div class="rang-palettes">
+      <button class="plus-palette" type="button" title="Ajouter une palette bois sous ces panneaux">+ palette</button>
+      <span class="palettes" hidden><span></span><button class="moins-palette" type="button" aria-label="Retirer une palette" title="Retirer une palette">−</button></span>
+    </div>
+    <div class="rang-resultat"><output></output><small class="detail"></small><small class="erreur"></small></div>
     <button class="suppr" type="button" aria-label="Supprimer la ligne" title="Supprimer la ligne">×</button>
   </div>
 </template>
 
 <template id="t-conversion">
   <div class="conversion">
+    <div class="bascule" role="group" aria-label="Sens du calcul">
+      <button type="button" data-sens="panneaux">Panneaux → m²</button><button type="button" data-sens="m2">m² → panneaux</button>
+    </div>
     <label>Longueur (mm)<input data-champ="longueur" inputmode="decimal" autocomplete="off"></label>
     <label>Largeur (mm)<input data-champ="largeur" inputmode="decimal" autocomplete="off"></label>
-    <label>Nombre de panneaux<input data-champ="nombre" inputmode="numeric" autocomplete="off"></label>
+    <label data-sens-si="panneaux">Nombre de panneaux<input data-champ="nombre" inputmode="numeric" autocomplete="off"></label>
+    <label data-sens-si="m2">Surface (m²)<input data-champ="m2" inputmode="decimal" autocomplete="off"></label>
     <div class="conversion-resultat"><output></output><small></small></div>
     <button class="copier" type="button">Copier</button>
     <button class="suppr" type="button" aria-label="Supprimer cette conversion" title="Supprimer">×</button>

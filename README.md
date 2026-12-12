@@ -2,8 +2,8 @@
 
 Trois petits outils pour préparer les camions de panneaux PVC.
 
-- **Hauteur totale** : additionner des hauteurs de panneaux (épaisseur x nombre, ligne par ligne), avec une alerte au-delà de 4480 mm, sans bloquer la saisie.
-- **Panneaux vers m²** : convertir un nombre de panneaux en surface à saisir dans le logiciel (3 décimales).
+- **Hauteur totale** : additionner des hauteurs de panneaux (épaisseur x nombre, ligne par ligne). Le bouton « + palette » ajoute une palette bois de 150 mm sous une ligne, et le total indique le nombre de palettes et leur hauteur. Une alerte s'affiche au-delà de 4480 mm de panneaux ou de 2 x 2540 mm avec les palettes, sans bloquer la saisie.
+- **Panneaux ⇄ m²** : convertir un nombre de panneaux en surface à saisir dans le logiciel (3 décimales), ou une surface en nombre de panneaux. La surface d'un panneau est arrondie à 2 décimales au centième supérieur (6,2525 m² donne 6,26 m²), puis multipliée par le nombre de panneaux.
 - **Chargement** : saisir les commandes (en unités ou en m²), les répartir sur les palettes et voir le camion en 3D.
 
 ## Utilisation
@@ -22,7 +22,7 @@ Les saisies restent dans le navigateur de l'utilisateur, rien n'est envoyé.
 - 1120 mm de panneaux au maximum par palette, plus 150 mm de palette bois.
 - Une commande reste entière sur une palette si elle y tient. Au-delà de 1120 mm, elle est scindée par panneaux entiers sur plusieurs palettes, et chargée en totalité ou pas du tout.
 - Les panneaux sont empilés un par un : hauteur = nombre x épaisseur.
-- En m², une surface qui ne tombe pas juste est arrondie au panneau supérieur, avec un avertissement.
+- En m², une surface qui ne tombe pas juste est arrondie au panneau supérieur, avec un avertissement. La surface d'un panneau est arrondie à 2 décimales au supérieur, comme dans l'onglet Panneaux ⇄ m².
 
 Les commandes sont chargées dans l'ordre de saisie. Si une commande ne tient pas, elle est refusée avec une alerte : elle ne fait jamais sortir une commande saisie avant elle.
 Les palettes peuvent en revanche être réorganisées pour lui faire de la place, en utilisant le moins de palettes possible.

@@ -23,8 +23,8 @@
     while (pris.includes(numero)) numero++;
     return { id: id(), numero, nom: "Commande " + numero, cote: null, lignes: [nouvelleLigne()] };
   }
-  const nouvelleHauteur = m => ({ mode: "unite", ep: m ? m.ep : "24", epAutre: m ? m.epAutre : "", nombre: "" });
-  const nouvelleConversion = () => ({ longueur: "", largeur: "", nombre: "" });
+  const nouvelleHauteur = m => ({ mode: "unite", ep: m ? m.ep : "24", epAutre: m ? m.epAutre : "", nombre: "", palettes: 0 });
+  const nouvelleConversion = m => ({ sens: m ? m.sens : "panneaux", longueur: m ? m.longueur : "", largeur: m ? m.largeur : "", nombre: "", m2: "" });
 
   const etat = { commandes: [], conversions: [nouvelleConversion()], hauteurs: [], reglages: {} };
   try {
@@ -34,6 +34,9 @@
   if (!etat.reglages || typeof etat.reglages !== "object") etat.reglages = {};
   delete etat.decimales;
   if (!Array.isArray(etat.hauteurs) || !etat.hauteurs.length) etat.hauteurs = [nouvelleHauteur()];
+  for (const h of etat.hauteurs) if (!(h.palettes >= 0)) h.palettes = 0;
+  if (!etat.conversions.length) etat.conversions = [nouvelleConversion()];
+  for (const v of etat.conversions) { if (v.sens !== "m2") v.sens = "panneaux"; if (v.m2 == null) v.m2 = ""; }
   // Anciennes saisies : palettes 1 et 3 à gauche, 2 et 4 à droite
   for (const c of etat.commandes) if ("palette" in c) { c.cote = c.palette == null ? null : c.palette % 2; delete c.palette; }
   const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch (e) { /* ignoré */ } };
@@ -363,6 +366,13 @@
           if (e.key === "Enter" && x.dataset.champ === "nombre" && Calc.calculLigne(h).complete) { e.preventDefault(); ajouterHauteur(); }
         });
       });
+      const plus = $(".plus-palette", n), moins = $(".moins-palette", n);
+      plus.addEventListener("click", () => { h.palettes++; actualiserHauteurs(); });
+      moins.addEventListener("click", () => {
+        h.palettes = Math.max(0, h.palettes - 1);
+        actualiserHauteurs();
+        (h.palettes ? moins : plus).focus();
+      });
       const s = $(".suppr", n);
       s.hidden = etat.hauteurs.length === 1;
       s.addEventListener("click", () => { etat.hauteurs.splice(etat.hauteurs.indexOf(h), 1); dessinerHauteurs(); });
@@ -372,23 +382,37 @@
     actualiserHauteurs();
   }
 
+  const palettes = n => `${fmt(n)} ${n > 1 ? "palettes" : "palette"}`;
+
   function actualiserHauteurs() {
     sauver();
-    let total = 0, nombre = 0;
+    const bois = CONFIG.hauteurPaletteBois;
+    let hPanneaux = 0, nombre = 0, nbPalettes = 0;
     document.querySelectorAll(".rang").forEach((n, k) => {
-      const r = Calc.calculLigne(etat.hauteurs[k]);
-      $("output", n).textContent = r.complete ? mm(r.hauteur) : "";
-      $("small", n).textContent = r.erreur || "";
-      if (r.complete) { total += r.hauteur; nombre += r.nombre; }
+      const h = etat.hauteurs[k], r = Calc.calculLigne(h), hPal = h.palettes * bois;
+      const zone = $(".palettes", n);
+      zone.hidden = !h.palettes;
+      $("span", zone).textContent = h.palettes ? `${palettes(h.palettes)} · ${mm(hPal)}` : "";
+      const hLigne = (r.complete ? r.hauteur : 0) + hPal;
+      $("output", n).textContent = r.complete || h.palettes ? mm(hLigne) : "";
+      $(".detail", n).textContent = h.palettes && r.complete ? `dont ${mm(hPal)} de palette` : "";
+      $(".erreur", n).textContent = r.erreur || "";
+      if (r.complete) { hPanneaux += r.hauteur; nombre += r.nombre; }
+      nbPalettes += h.palettes;
     });
-    total = Math.round(total * 100) / 100;
-    // Simple alerte : la saisie reste possible au-delà de la limite
-    const max = Calc.capaciteCamion(), trop = total > max;
+    hPanneaux = Math.round(hPanneaux * 100) / 100;
+    const hPalettes = nbPalettes * bois, total = Math.round((hPanneaux + hPalettes) * 100) / 100;
+    // Simple alerte : la saisie reste possible au-delà des limites
+    const max = Calc.capaciteCamion(), maxTotal = 2 * CONFIG.hauteurMaxChargement;
+    const tropPanneaux = hPanneaux > max, tropTotal = total > maxTotal;
     $("#total-hauteur").textContent = mm(total);
-    $("#total-panneaux").textContent = (nombre ? `${fmt(nombre)} ${nombre > 1 ? "panneaux" : "panneau"}, ` : "")
-      + `maximum dans le camion ${mm(max)}` + (trop || !nombre ? "" : `, reste ${mm(max - total)}`);
-    $(".grand-total").classList.toggle("depasse", trop);
-    const texte = trop ? `Hauteur maximum du camion dépassée de ${mm(total - max)} (${mm(total)} pour ${mm(max)} de panneaux).` : "";
+    $("#total-palettes").textContent = nbPalettes ? `dont ${palettes(nbPalettes)} pour ${mm(hPalettes)} de hauteur` : "";
+    $("#total-panneaux").textContent = (nombre ? `${mm(hPanneaux)} de panneaux (${fmt(nombre)} ${nombre > 1 ? "panneaux" : "panneau"}), ` : "")
+      + `maximum dans le camion ${mm(max)}` + (tropPanneaux || !nombre ? "" : `, reste ${mm(max - hPanneaux)}`);
+    $(".grand-total").classList.toggle("depasse", tropPanneaux || tropTotal);
+    const texte = tropPanneaux ? `Hauteur maximum du camion dépassée de ${mm(hPanneaux - max)} (${mm(hPanneaux)} de panneaux pour ${mm(max)} au maximum).`
+      : tropTotal ? `Hauteur maximum du camion dépassée de ${mm(total - maxTotal)} avec les palettes (${mm(total)} pour ${mm(maxTotal)} : 2 piles de ${mm(CONFIG.hauteurMaxChargement)}).`
+      : "";
     if ($("#alerte-hauteur").textContent !== texte) $("#alerte-hauteur").textContent = texte;
   }
 
@@ -409,10 +433,17 @@
   function dessinerConversions() {
     $("#conversions").replaceChildren(...etat.conversions.map(v => {
       const n = $("#t-conversion").content.firstElementChild.cloneNode(true);
+      const montrer = () => {
+        n.querySelectorAll("[data-sens-si]").forEach(x => { x.hidden = x.dataset.sensSi !== v.sens; });
+        n.querySelectorAll("[data-sens]").forEach(b => b.setAttribute("aria-pressed", b.dataset.sens === v.sens));
+      };
       n.querySelectorAll("[data-champ]").forEach(x => {
         x.value = v[x.dataset.champ];
         x.addEventListener("input", () => { v[x.dataset.champ] = x.value; actualiserConversions(); });
       });
+      n.querySelectorAll("[data-sens]").forEach(b => b.addEventListener("click", () => {
+        v.sens = b.dataset.sens; montrer(); actualiserConversions();
+      }));
       $(".copier", n).addEventListener("click", async e => {
         const b = e.currentTarget;
         const ok = await copier(b.dataset.valeur);
@@ -422,29 +453,51 @@
       const s = $(".suppr", n);
       s.hidden = etat.conversions.length === 1;
       s.addEventListener("click", () => { etat.conversions.splice(etat.conversions.indexOf(v), 1); dessinerConversions(); });
+      montrer();
       return n;
     }));
     actualiserConversions();
   }
 
+  const nbPanneaux = n => `${fmt(n)} ${n > 1 ? "panneaux" : "panneau"}`;
+
   function actualiserConversions() {
     sauver();
-    const d = CONFIG.decimalesM2;
-    const arrondi = x => Math.round((x + 1e-9) * 10 ** d) / 10 ** d;
-    let total = 0, complets = 0;
+    const d = CONFIG.decimalesM2, m2Texte = x => fmt(x, d, true) + " m²";
+    let totalM2 = 0, totalNb = 0, complets = 0;
     document.querySelectorAll(".conversion").forEach((n, k) => {
-      const v = etat.conversions[k], L = Calc.lireNombre(v.longueur), l = Calc.lireNombre(v.largeur), nb = Calc.lireNombre(v.nombre);
-      const entier = nb && Number.isInteger(nb), ok = L && l && entier;
-      const exact = ok ? Calc.m2DepuisPanneaux(L, l, nb) : 0, m2 = arrondi(exact);
-      if (ok) { total += m2; complets++; }
-      $("output", n).textContent = ok ? fmt(m2, d, true) + " m²" : "";
+      const v = etat.conversions[k], L = Calc.lireNombre(v.longueur), l = Calc.lireNombre(v.largeur);
+      const surface = L && l ? Calc.surfacePanneau(L, l) : 0;
+      let nb = null, sortie = "", copie = "", aide = "";
+      if (v.sens === "m2") {
+        const m2 = Calc.lireNombre(v.m2);
+        if (surface && m2) {
+          const r = Calc.panneauxDepuisM2(L, l, m2);
+          nb = r.nombre;
+          sortie = nbPanneaux(nb);
+          copie = String(nb);
+          aide = r.juste ? `${fmt(surface, 2, true)} m² par panneau`
+            : `Ne tombe pas juste (${fmt(r.exact, 2)} panneaux), arrondi à ${nbPanneaux(nb)} = ${m2Texte(Calc.m2DepuisPanneaux(L, l, nb))}`;
+        }
+      } else {
+        const lu = Calc.lireNombre(v.nombre);
+        if (lu && !Number.isInteger(lu)) aide = "Le nombre de panneaux doit être entier.";
+        else if (surface && lu) {
+          nb = lu;
+          const m2 = Calc.m2DepuisPanneaux(L, l, nb);
+          sortie = m2Texte(m2);
+          copie = m2.toFixed(d).replace(".", ",");
+        }
+      }
+      if (!aide && surface) aide = `${fmt(surface, 2, true)} m² par panneau`;
+      if (nb) { totalM2 += Calc.m2DepuisPanneaux(L, l, nb); totalNb += nb; complets++; }
+      $("output", n).textContent = sortie;
+      $("small", n).textContent = aide;
       const b = $(".copier", n);
-      b.disabled = !ok;
-      b.dataset.valeur = m2.toFixed(d).replace(".", ",");
-      $("small", n).textContent = nb && !entier ? "Le nombre de panneaux doit être entier."
-        : L && l ? `${fmt(Calc.surfacePanneau(L, l), 4)} m² par panneau` : "";
+      b.disabled = !nb;
+      b.dataset.valeur = copie;
     });
-    $("#total-m2").textContent = complets > 1 ? `Total : ${fmt(total, d, true)} m²` : "";
+    $("#total-m2").textContent = complets > 1 ? `Total : ${m2Texte(Math.round(totalM2 * 100) / 100)} pour ${nbPanneaux(totalNb)}` : "";
   }
 
   async function copier(texte) {
@@ -456,7 +509,7 @@
 
   $("#ajouter-conversion").addEventListener("click", () => {
     const der = etat.conversions[etat.conversions.length - 1];
-    etat.conversions.push(Object.assign(nouvelleConversion(), der ? { longueur: der.longueur, largeur: der.largeur } : {}));
+    etat.conversions.push(nouvelleConversion(der));
     dessinerConversions();
     $(".conversion:last-child input").focus();
   });

@@ -14,15 +14,21 @@
     return n > 0 ? n : null;
   }
 
-  const surfacePanneau = (longueur, largeur) => (longueur * largeur) / 1e6;
-  const m2DepuisPanneaux = (longueur, largeur, nombre) => (longueur * largeur * nombre) / 1e6;
+  // Surface d'un panneau arrondie à 2 décimales, toujours au supérieur (6,2525 donne 6,26),
+  // puis multipliée par le nombre. La marge évite qu'une surface juste (3,45) passe à 3,46.
+  const arrondiDec = (x, d) => Math.round((x + 1e-9) * 10 ** d) / 10 ** d;
+  const auSuperieur = (x, d) => Math.ceil(x * 10 ** d - 1e-6) / 10 ** d;
+  const surfacePanneau = (longueur, largeur) => auSuperieur((longueur * largeur) / 1e6, CONFIG.decimalesSurface);
+  const m2DepuisPanneaux = (longueur, largeur, nombre) => arrondiDec(surfacePanneau(longueur, largeur) * nombre, CONFIG.decimalesSurface);
 
   // Si la surface ne tombe pas juste, on arrondit au panneau supérieur.
   function panneauxDepuisM2(longueur, largeur, m2) {
-    const exact = m2 / surfacePanneau(longueur, largeur);
+    const surface = surfacePanneau(longueur, largeur);
+    if (!(surface > 0)) return { exact: null, juste: false, nombre: null };
+    const exact = m2 / surface;
     const proche = Math.round(exact);
     const juste = proche >= 1 && Math.abs(exact - proche) <= CONFIG.toleranceM2;
-    return { exact, juste, nombre: juste ? proche : Math.ceil(exact) };
+    return { exact, juste, nombre: juste ? proche : Math.ceil(exact - 1e-9) };
   }
 
   function calculLigne(ligne) {

@@ -15,20 +15,28 @@ test("lecture des nombres", () => {
   assert.equal(C.lireNombre("1 200"), 1200);
   for (const v of ["", "abc", "-3", "0", null, "1,2,3", "1e3"]) assert.equal(C.lireNombre(v), null);
 });
+test("surface d'un panneau arrondie à 2 décimales au supérieur, puis multipliée", () => {
+  assert.equal(C.surfacePanneau(3050, 2050), 6.26);          // 6,2525
+  assert.equal(C.surfacePanneau(3050, 1220), 3.73);          // 3,721
+  assert.equal(C.surfacePanneau(2440, 1220), 2.98);          // 2,9768
+  assert.equal(C.surfacePanneau(2030, 1015), 2.07);          // 2,06045
+  for (const [L, l, s] of [[3000, 1150, 3.45], [3000, 1200, 3.6], [2500, 1220, 3.05], [4050, 2050, 8.31]])
+    assert.equal(C.surfacePanneau(L, l), s);                 // juste : inchangée (8,3025 -> 8,31)
+  assert.equal(C.m2DepuisPanneaux(3050, 2050, 10), 62.6);    // et non 62,525
+  assert.equal(C.m2DepuisPanneaux(3050, 1220, 7), 26.11);
+  assert.equal(C.m2DepuisPanneaux(2440, 1220, 3), 8.94);
+  assert.equal(C.m2DepuisPanneaux(3000, 1150, 7), 24.15);
+});
 test("m² vers panneaux", () => {
   assert.equal(C.panneauxDepuisM2(3000, 1200, 36).nombre, 10);
-  assert.equal(C.panneauxDepuisM2(3050, 1220, 37.21).nombre, 10);
+  assert.equal(C.panneauxDepuisM2(3050, 1220, 37.3).nombre, 10);
+  assert.equal(C.panneauxDepuisM2(3050, 2050, 62.6).nombre, 10);
   const r = C.panneauxDepuisM2(3000, 1200, 37);
   assert.equal(r.nombre, 11); assert.equal(r.juste, false);
   assert.equal(C.panneauxDepuisM2(3000, 1200, 0.1).nombre, 1);
-});
-test("aller-retour panneaux / m² arrondis à 2 ou 3 décimales", () => {
-  for (const [L, l] of [[3050, 1220], [2030, 1015], [2440, 1220], [1250, 805]])
-    for (const f of [100, 1000]) for (let n = 1; n <= 560; n++) {
-      const m2 = Math.round(C.m2DepuisPanneaux(L, l, n) * f) / f;
-      const r = C.panneauxDepuisM2(L, l, m2);
-      assert.equal(r.nombre, n); assert.ok(r.juste);
-    }
+  assert.equal(C.panneauxDepuisM2(3000, 1200, 7.2).nombre, 2);   // juste : pas de panneau en trop
+  assert.equal(C.surfacePanneau(50, 50), 0.01);                 // 0,0025 arrondi au supérieur
+  assert.equal(C.panneauxDepuisM2(50, 50, 1).nombre, 100);
 });
 test("lignes : unité, m², autre épaisseur, incomplètes", () => {
   assert.equal(C.calculLigne({ mode: "unite", ep: "24", nombre: "10" }).hauteur, 240);

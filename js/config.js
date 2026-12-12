@@ -20,8 +20,10 @@
     fer: { longueur: 6000, largeur: 800, hauteur: 750, enLargeur: 3, enHauteur: 3 },
     paletteBois: { longueur: 3000 },
 
-    // Décimales des m² à saisir dans le logiciel
+    // Décimales des m² à saisir dans le logiciel, et de la surface d'un panneau
+    // (arrondie au supérieur avant d'être multipliée par le nombre de panneaux)
     decimalesM2: 3,
+    decimalesSurface: 2,
 
     // Écart toléré (en panneaux) quand une surface en m² est arrondie dans le logiciel
     toleranceM2: 0.05

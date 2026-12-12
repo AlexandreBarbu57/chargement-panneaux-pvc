@@ -113,15 +113,25 @@ input { font-variant-numeric: tabular-nums; }
 #controle p { background: #fff4d6; border: 1px solid #d9a400; color: #5c3900; border-radius: 6px; padding: 9px 12px; margin-bottom: 10px; font-size: 14px; }
 
 /* Onglet hauteur totale */
-.rang { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(100px, .8fr) minmax(130px, 1fr) minmax(150px, 1.2fr) auto; gap: 12px; align-items: end; background: var(--carte); border: 1px solid var(--trait); border-radius: 8px; padding: 12px 12px 14px 16px; margin-bottom: 10px; }
+.rang { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(90px, .8fr) minmax(120px, 1fr) 150px minmax(140px, 1.2fr) auto; gap: 12px; align-items: end; background: var(--carte); border: 1px solid var(--trait); border-radius: 8px; padding: 12px 12px 14px 16px; margin-bottom: 10px; }
 .rang label:nth-child(3) { grid-column: 3; }
-.rang-resultat { text-align: right; grid-column: 4; }
+.rang-resultat { text-align: right; grid-column: 5; }
+.rang-palettes { grid-column: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-bottom: 3px; }
+.plus-palette { border: 1px dashed var(--trait2); background: #fff; border-radius: 4px; padding: 3px 10px; min-height: 30px; font-size: 13.5px; white-space: nowrap; }
+.plus-palette:hover { border-style: solid; border-color: var(--encre); }
+.palettes { display: inline-flex; align-items: center; gap: 6px; background: #f3e4c6; border-radius: 4px; padding: 1px 2px 1px 8px; font-size: 13px; white-space: nowrap; }
+.moins-palette { border: 0; background: transparent; width: 24px; height: 24px; border-radius: 3px; font-size: 16px; line-height: 1; }
+.moins-palette:hover { background: rgba(0,0,0,.08); }
 .rang output { display: block; font: 700 24px/36px var(--titre); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.rang small { color: var(--rouge); font-size: 12.5px; }
-.rang .suppr { grid-column: 5; }
+.rang small { display: block; font-size: 12.5px; }
+.rang .detail { color: var(--encre2); }
+.rang .erreur { color: var(--rouge); }
+.rang .suppr { grid-column: 6; }
 .grand-total { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: var(--encre); color: #fff; border-radius: 8px; padding: 14px 20px; margin-top: 18px; }
 .grand-total span { font-weight: 600; font-size: 17px; }
 .grand-total small { display: block; font-weight: 400; font-size: 14px; color: #c3ccd2; }
+.grand-total small:empty { display: none; }
+#total-palettes { color: #fff; }
 .grand-total b { font: 700 36px/1.1 var(--titre); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .grand-total.depasse { background: var(--rouge); }
@@ -132,6 +142,8 @@ input { font-variant-numeric: tabular-nums; }
 .page { max-width: 980px; margin: 0 auto; padding: 32px 20px; }
 .conversion { display: grid; grid-template-columns: 1fr 1fr 1fr minmax(170px, 1.3fr) auto auto; gap: 12px; align-items: end; background: var(--carte); border: 1px solid var(--trait); border-radius: 8px; padding: 16px; margin-bottom: 12px; }
 .conversion-resultat { text-align: right; min-width: 0; }
+.conversion > .bascule { grid-column: 1 / -1; justify-self: start; }
+.aide { flex-basis: 100%; margin: -6px 0 0; color: var(--encre2); font-size: 13.5px; }
 .conversion output { display: block; font: 700 27px/36px var(--titre); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .conversion small { display: block; color: var(--encre2); font-size: 12.5px; }
 .copier { height: 36px; border: 1px solid var(--encre); background: #fff; border-radius: 4px; padding: 0 14px; min-width: 84px; }
@@ -171,8 +183,10 @@ input { font-variant-numeric: tabular-nums; }
   .pile { padding: 8px 16px 10px; }
   .conversion { grid-template-columns: 1fr 1fr; }
   .rang { grid-template-columns: 1fr 1fr auto; }
-  .rang label:nth-child(3), .rang-resultat, .rang .suppr { grid-column: auto; }
+  .rang label:nth-child(3), .rang-palettes, .rang-resultat, .rang .suppr { grid-column: auto; }
   .rang-resultat { grid-column: 1 / 3; text-align: left; }
+  .rang-palettes { grid-column: 1 / 3; flex-direction: row; align-items: center; flex-wrap: wrap; padding: 0; }
+  .grand-total { flex-wrap: wrap; }
   .grand-total b { font-size: 28px; }
   .barre nav button { padding: 8px 10px; }
   .conversion-resultat { text-align: left; }
