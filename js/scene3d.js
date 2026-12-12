@@ -87,15 +87,19 @@
   // ---------- Positions ----------
   const SOL = 1.15; // hauteur du plancher de la remorque
   const X_FER = 0.05;
-  let R, F, P, HMAX, X_BOIS;
-  // Relit CONFIG : appelé au démarrage et à chaque changement de réglage
-  function mesurer() {
-    R = { L: CONFIG.remorque.longueur * M, l: CONFIG.remorque.largeur * M, h: CONFIG.remorque.hauteur * M };
-    F = { L: CONFIG.fer.longueur * M, l: CONFIG.fer.largeur * M, h: CONFIG.fer.hauteur * M, nl: CONFIG.fer.enLargeur, nh: CONFIG.fer.enHauteur };
+  let PLAN, R, F, P, X0, X1, X_ARR, X_BOIS;
+  // Relit CONFIG et le chargement : appelé au démarrage et à chaque changement
+  function mesurer(plan) {
+    PLAN = plan;
+    R = { L: plan.camion.longueur * M, l: plan.camion.largeur * M, h: plan.camion.hauteur * M };
+    F = { L: CONFIG.fer.longueur * M, l: CONFIG.fer.largeur * M, h: CONFIG.fer.hauteur * M, nl: CONFIG.fer.enLargeur, av: plan.fersAvant, ar: plan.fersArriere };
     P = { L: CONFIG.paletteBois.longueur * M, h: CONFIG.hauteurPaletteBois * M };
-    HMAX = CONFIG.hauteurMaxChargement * M;
-    // 40 cm de jeu derrière les palettes fer, moins si la remorque est juste en longueur
-    X_BOIS = X_FER + F.L + Math.min(0.4, Math.max(0.05, R.L - X_FER - F.L - P.L));
+    // Longueur libre entre les fers avant et les fers arrière (ou le fond)
+    X_ARR = R.L - F.L - 0.02;
+    X0 = F.av ? X_FER + F.L : 0.02;
+    X1 = F.ar ? X_ARR : R.L;
+    // 40 cm de jeu derrière les palettes fer, moins si la place est juste
+    X_BOIS = X0 + Math.min(0.4, Math.max(0.05, X1 - X0 - P.L));
   }
 
   const ENCRE = rgb("#1d2730"), ACIER = rgb("#7c8892"), ACIER2 = rgb("#5d6871"), BOIS = rgb("#c9a06a"), BOIS2 = rgb("#a9824f");
@@ -107,7 +111,8 @@
     m.boite([0, SOL - 0.14, -z], [R.L, SOL, z], rgb("#b9c1c7"), { arete: ENCRE, areteAlpha: 0.5 });
     m.boite([1.2, SOL - 0.42, -0.5], [R.L - 0.1, SOL - 0.14, -0.32], ACIER2);
     m.boite([1.2, SOL - 0.42, 0.32], [R.L - 0.1, SOL - 0.14, 0.5], ACIER2);
-    for (const x of [R.L - 4.7, R.L - 3.4, R.L - 2.1].filter(v => v > 1.6)) {
+    const porteur = R.L < 9;
+    for (const x of (porteur ? [R.L - 2.3] : [R.L - 4.7, R.L - 3.4, R.L - 2.1]).filter(v => v > 1.6)) {
       m.roue(x, 0.5, z - 0.36, 0.5, 0.34, rgb("#2b3238"), rgb("#98a3ab"));
       m.roue(x, 0.5, -z + 0.02, 0.5, 0.34, rgb("#2b3238"), rgb("#98a3ab"));
     }
@@ -116,7 +121,7 @@
     m.boite([-3.7, 0.75, -1.2], [-1.6, 3.5, 1.2], rgb("#e3e8eb"), { arete: ENCRE, areteAlpha: 0.45 });
     m.boite([-3.72, 2.1, -1.05], [-3.69, 3.0, 1.05], rgb("#3c4a55"));
     m.boite([-3.3, 2.1, -1.21], [-2.4, 2.95, 1.21], rgb("#3c4a55"));
-    for (const x of [-2.9, 0.3]) {
+    for (const x of porteur ? [-2.9] : [-2.9, 0.3]) {
       m.roue(x, 0.5, z - 0.36, 0.5, 0.34, rgb("#2b3238"), rgb("#98a3ab"));
       m.roue(x, 0.5, -z + 0.02, 0.5, 0.34, rgb("#2b3238"), rgb("#98a3ab"));
     }
@@ -127,11 +132,10 @@
       for (const x of [0, R.L / 3, (R.L * 2) / 3, R.L]) m.ligne([x, SOL, s], [x, haut, s], ENCRE, x === 0 || x === R.L ? 0.5 : 0.18);
     }
     for (const x of [0, R.L]) m.ligne([x, haut, -z], [x, haut, z], ENCRE, 0.45);
-    // Palettes fer
-    for (let n = 0; n < F.nh; n++) for (let c = 0; c < F.nl; c++) {
-      const jeu = (R.l - F.nl * F.l) / (F.nl + 1);
-      const z0 = -z + jeu + c * (F.l + jeu), y0 = SOL + n * F.h;
-      ferPalette(m, X_FER, y0, z0);
+    // Palettes fer, à l'avant puis à l'arrière
+    for (const [x, niveaux] of [[X_FER, F.av], [X_ARR, F.ar]]) for (let n = 0; n < niveaux; n++) for (let c = 0; c < F.nl; c++) {
+      const jeu = Math.max(0, (R.l - F.nl * F.l) / (F.nl + 1));
+      ferPalette(m, x, SOL + n * F.h, -z + jeu + c * (F.l + jeu));
     }
     return m;
   }
@@ -153,14 +157,19 @@
     }
   }
 
-  function paletteBois(m, x, y, z, l) {
-    const o = { arete: rgb("#5a4020"), areteAlpha: 0.45 };
+  // Palette bois de Lx (le long du camion) sur Lz (en travers) : semelles dans le sens long, planches dessus
+  function paletteBois(m, x, y, z, Lx, Lz) {
+    const o = { arete: rgb("#5a4020"), areteAlpha: 0.45 }, long = Lx >= Lz, haut = y + P.h - 0.03;
     for (const k of [0, 0.5, 1]) {
-      const zz = z + k * (l - 0.1);
-      m.boite([x, y, zz], [x + P.L, y + P.h - 0.03, zz + 0.1], BOIS2, o);
+      if (long) { const zz = z + k * (Lz - 0.1); m.boite([x, y, zz], [x + Lx, haut, zz + 0.1], BOIS2, o); }
+      else { const xx = x + k * (Lx - 0.1); m.boite([xx, y, z], [xx + 0.1, haut, z + Lz], BOIS2, o); }
     }
-    const n = 11, pas = P.L / n;
-    for (let i = 0; i < n; i++) m.boite([x + i * pas + 0.02, y + P.h - 0.03, z], [x + (i + 1) * pas - 0.02, y + P.h, z + l], BOIS, o);
+    const L = long ? Lx : Lz, n = Math.max(4, Math.round(L / 0.27)), pas = L / n;
+    for (let i = 0; i < n; i++) {
+      const u = i * pas + 0.02, v = (i + 1) * pas - 0.02;
+      if (long) m.boite([x + u, haut, z], [x + v, y + P.h, z + Lz], BOIS, o);
+      else m.boite([x, haut, z + u], [x + Lx, y + P.h, z + v], BOIS, o);
+    }
   }
 
   // ---------- Shaders ----------
@@ -193,7 +202,7 @@
 
   // ---------- Scène ----------
   class Scene3D {
-    constructor(canvas, calque) {
+    constructor(canvas, calque, plan) {
       this.canvas = canvas; this.calque = calque;
       const gl = (this.gl = canvas.getContext("webgl2", { antialias: true, alpha: true, premultipliedAlpha: false }));
       if (!gl) throw new Error("WebGL2 indisponible");
@@ -205,9 +214,11 @@
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
+      this.plan = plan;
       this.mesures();
       this.cam = JSON.parse(JSON.stringify(this.vues.perspective));
-      this.piles = [[], []]; this.zones = []; this.etiquettes = []; this.surbrillance = null;
+      this.piles = []; this.zones = []; this.colonnes = []; this.etiquettes = []; this.surbrillance = null;
+      this.prise = null; this.cible = null; this.surcouche = null;
       this.evenements();
       new ResizeObserver(() => this.dessiner()).observe(canvas);
       canvas.addEventListener("webglcontextlost", e => e.preventDefault());
@@ -218,21 +229,21 @@
     }
 
     mesures() {
-      mesurer();
+      mesurer(this.plan);
       // Cadre sur la remorque, ou sur les palettes si elles dépassent
-      const t = (Math.max(R.L, X_BOIS + P.L) + 3.7) / 17.3, k = Math.max(0.5, t * 0.8 + 0.2), x = v => (v + 3.7) * t - 3.7;
+      const t = (Math.max(R.L, 7.8) + 3.7) / 17.3, k = Math.max(0.5, t * 0.8 + 0.2), x = v => (v + 3.7) * t - 3.7;
       this.vues = {
         perspective: { az: 0.98, el: 0.3, dist: 14.6 * k, cible: [x(6.2), 1.95, 0] },
         cote: { az: Math.PI / 2, el: 0.06, dist: 17.5 * k, cible: [x(5), 2, 0] },
-        arriere: { az: 0, el: 0.1, dist: 9.8, cible: [R.L - 4.6, 2.2, 0] },
+        arriere: { az: 0, el: 0.1, dist: 9.8, cible: [R.L - Math.min(4.6, R.L * 0.45), 2.2, 0] },
         dessus: { az: Math.PI / 2, el: 1.5, dist: 18 * k, cible: [x(5), 1.5, 0] }
       };
       this.liberer(this.statique);
       this.statique = this.envoyer(decor());
     }
 
-    // À appeler après une modification de CONFIG
-    redimensionner() { this.mesures(); this.reconstruire(); this.vue("perspective"); }
+    // À appeler après une modification de CONFIG ou du chargement
+    configurer(plan) { this.plan = plan; this.piles = []; this.mesures(); this.reconstruire(); this.vue("perspective"); }
 
     liberer(m) {
       if (m) for (const k of ["tri", "lig"]) { this.gl.deleteBuffer(m[k].buf); this.gl.deleteVertexArray(m[k].vao); }
@@ -263,43 +274,95 @@
       return { tri: faire(m.tri), lig: faire(m.lig) };
     }
 
-    // piles : [gauche, droite], chacune = [{ nom, largeur, blocs: [{ commandeId, couleur, hauteur, epaisseur, largeur, texte }] }] de bas en haut
+    // piles : une liste par pile du plan, chacune = [{ nom, largeur, longueur, blocs: [{ commandeId, couleur, hauteur, epaisseur,
+    // largeur, longueur, texte }] }] de bas en haut
     afficher(piles) { this.piles = piles; this.reconstruire(); }
     surligner(id) { if (id !== this.surbrillance) { this.surbrillance = id; this.reconstruire(); } }
 
+    // Emprise de chaque pile : { x0, x1, z0, z1, y0, y1, travers } en mètres
+    emprises() {
+      const out = [];
+      for (const g of PLAN.groupes) {
+        const piles = g.piles.map(k => ({ k, p: PLAN.piles[k], pals: this.piles[k] || [] }));
+        const larg = x => Math.max(0, ...x.pals.map(p => p.largeur)) * M;
+        if (g.sens === "travers") {
+          // Les unes derrière les autres dans la longueur libre, centrées
+          const pleines = piles.filter(x => x.pals.length), jeu = 0.05;
+          const total = pleines.reduce((t, x) => t + larg(x), 0) + jeu * Math.max(0, pleines.length - 1);
+          let x = X0 + Math.max(0.02, (X1 - X0 - total) / 2);
+          for (const e of pleines) {
+            const lz = Math.max(...e.pals.map(p => (p.longueur || PLAN.camion.largeur) * M));
+            out[e.k] = { x0: x, x1: x + larg(e), z0: -lz / 2, z1: lz / 2, y0: SOL, y1: SOL + e.p.hMax * M, travers: true };
+            x += larg(e) + jeu;
+          }
+          // Une seule pile vide montre la place restante
+          const vide = piles.find(e => !e.pals.length), reste = X1 - X0 - total - (pleines.length ? jeu : 0) - 0.04;
+          if (vide && reste >= Math.min(...CONFIG.largeursPanneaux) * M - 0.001) {
+            const debut = pleines.length ? x : X0 + 0.02, l = Math.min(reste, CONFIG.largeurDefaut * M), lz = R.l - 0.1;
+            out[vide.k] = { x0: debut + (reste - l) / 2, x1: debut + (reste + l) / 2, z0: -lz / 2, z1: lz / 2, y0: SOL, y1: SOL + vide.p.hMax * M, travers: true, vide: true };
+          }
+          continue;
+        }
+        // Côte à côte : la largeur réelle de chaque pile, une pile vide montre la place disponible
+        const reelles = piles.map(larg);
+        const l = reelles.map((v, k) => v || Math.max(0, Math.min(CONFIG.largeurDefaut * M, R.l - (reelles[1 - k] || CONFIG.largeurDefaut * M))));
+        const jeu = Math.min(0.04, Math.max(0, R.l - l[0] - l[1])), bord = (l[0] + l[1] + jeu) / 2;
+        const x0 = g.sens === "fers" ? X_ARR + 0.05 : X_BOIS, y0 = SOL + piles[0].p.base * M;
+        piles.forEach((e, v) => {
+          if (l[v] < 0.3) return;
+          const z0 = v === 0 ? bord - l[0] : -bord;
+          out[e.k] = { x0, x1: x0 + Math.min(P.L, (g.sens === "fers" ? X_ARR + F.L : X1) - x0 - 0.02), z0, z1: z0 + l[v], y0, y1: y0 + e.p.hMax * M, vide: !e.pals.length };
+        });
+      }
+      return out;
+    }
+
     reconstruire() {
       const m = new Maillage();
-      this.zones = []; this.etiquettes = [];
-      // Largeur de chaque pile ; une pile vide montre la place disponible
-      const reelles = this.piles.map(pile => Math.max(0, ...pile.map(p => p.largeur)) * M);
-      const l = reelles.map((v, k) => v || Math.max(0, Math.min(CONFIG.largeurDefaut * M, R.l - (reelles[1 - k] || CONFIG.largeurDefaut * M))));
-      const jeu = Math.min(0.04, Math.max(0, R.l - l[0] - l[1])), bord = (l[0] + l[1] + jeu) / 2;
-      const zPile = [bord - l[0], -bord];
-      for (let cote = 0; cote < 2; cote++) {
-        const z = zPile[cote], centre = z + l[cote] / 2;
-        if (l[cote] < 0.3) continue;
-        let y = SOL;
-        for (const pal of this.piles[cote]) {
-          const y0 = y;
-          const lp = pal.largeur * M;
-          paletteBois(m, X_BOIS, y, centre - lp / 2, lp);
+      this.zones = []; this.etiquettes = []; this.colonnes = [];
+      const deplaces = this.prise && this.prise.actif ? this.prise.ids : [];
+      this.emprises().forEach((e, k) => {
+        if (!e) return;
+        const pile = PLAN.piles[k];
+        this.colonnes.push({ a: [e.x0, e.y0, e.z0], b: [e.x1, e.y1, e.z1], pile: pile.id });
+        let y = e.y0;
+        for (const pal of this.piles[k] || []) {
+          const y0 = y, lp = pal.largeur * M, ids = [...new Set(pal.blocs.map(b => b.commandeId))];
+          // Palette en long : largeur en z ; en travers : largeur le long du camion
+          const xc = (e.x0 + e.x1) / 2, zc = (e.z0 + e.z1) / 2;
+          const lx = e.travers ? lp : e.x1 - e.x0, lz = e.travers ? e.z1 - e.z0 : lp;
+          const pa = [xc - lx / 2, y, zc - lz / 2], pb = [xc + lx / 2, y + P.h, zc + lz / 2];
+          paletteBois(m, pa[0], y, pa[2], lx, lz);
+          this.zones.push({ a: pa, b: pb, texte: `Palette ${pal.nom}`, ids, pile: pile.id });
           y += P.h;
           for (const b of pal.blocs) {
-            const h = b.hauteur * M, dz = (b.largeur * M) / 2, a = [X_BOIS, y, centre - dz], c = [X_BOIS + P.L, y + h, centre + dz];
+            const h = b.hauteur * M, d = (b.largeur * M) / 2, lb = e.travers && b.longueur ? (b.longueur * M) / 2 : null;
+            const a = e.travers ? [xc - d, y, zc - (lb || lz / 2)] : [e.x0, y, zc - d];
+            const c = e.travers ? [xc + d, y + h, zc + (lb || lz / 2)] : [e.x1, y + h, zc + d];
             let couleur = rgb(b.couleur);
-            if (this.surbrillance && this.surbrillance !== b.commandeId) couleur = couleur.map(v => v * 0.18 + 0.72);
+            if ((this.surbrillance && this.surbrillance !== b.commandeId) || deplaces.includes(b.commandeId)) couleur = couleur.map(v => v * 0.18 + 0.72);
             m.boite(a, c, couleur, { rayure: b.epaisseur * M, arete: ENCRE, areteAlpha: 0.6 });
-            this.zones.push({ a, b: c, texte: b.texte });
+            this.zones.push({ a, b: c, texte: b.texte, ids: [b.commandeId], pile: pile.id });
             y += h;
           }
-          this.etiquettes.push({ p: [X_BOIS + P.L, (y0 + y) / 2, centre], texte: pal.nom });
+          this.etiquettes.push({ p: e.travers ? [xc, (y0 + y) / 2, zc + lz / 2] : [e.x1, (y0 + y) / 2, zc], texte: pal.nom });
         }
-        if (y === SOL) m.contourTirets([X_BOIS, SOL + 0.005, z], [X_BOIS + P.L, SOL + 0.005, z + l[cote]], ENCRE, 0.55);
+        if (y === e.y0) m.contourTirets([e.x0, y + 0.005, e.z0], [e.x1, y + 0.005, e.z1], ENCRE, 0.55);
         // Place restante jusqu'à la hauteur maximum
-        if (SOL + HMAX - y > 0.02) m.contourTirets([X_BOIS, y, z], [X_BOIS + P.L, SOL + HMAX, z + l[cote]], ENCRE, 0.3);
-      }
+        if (e.y1 - y > 0.02) m.contourTirets([e.x0, y, e.z0], [e.x1, e.y1, e.z1], ENCRE, 0.3);
+      });
       this.liberer(this.dynamique);
       this.dynamique = this.envoyer(m);
+      // Emplacement visé pendant un glisser-déposer
+      this.liberer(this.surcouche);
+      this.surcouche = null;
+      if (this.cible) {
+        const s = new Maillage(), coul = rgb(this.cible.ok ? "#f2b705" : "#c8402f");
+        s.boite(this.cible.a, this.cible.b, coul, { alpha: 0.32 });
+        // Contour doublé pour qu'il se voie bien
+        for (const d of [0, 0.012, 0.024]) s.contour(this.cible.a.map(v => v - d), this.cible.b.map(v => v + d), coul, 1);
+        this.surcouche = this.envoyer(s);
+      }
       this.dessiner();
     }
 
@@ -352,6 +415,12 @@
       for (const m of [this.statique, this.dynamique]) { gl.bindVertexArray(m.tri.vao); gl.drawArrays(gl.TRIANGLES, 0, m.tri.n); }
       gl.disable(gl.POLYGON_OFFSET_FILL);
       for (const m of [this.statique, this.dynamique]) { gl.bindVertexArray(m.lig.vao); gl.drawArrays(gl.LINES, 0, m.lig.n); }
+      if (this.surcouche) {
+        gl.depthMask(false);
+        gl.bindVertexArray(this.surcouche.tri.vao); gl.drawArrays(gl.TRIANGLES, 0, this.surcouche.tri.n);
+        gl.bindVertexArray(this.surcouche.lig.vao); gl.drawArrays(gl.LINES, 0, this.surcouche.lig.n);
+        gl.depthMask(true);
+      }
       this.placerEtiquettes();
     }
 
@@ -371,12 +440,12 @@
       }));
     }
 
-    viser(px, py) {
+    viser(px, py, liste = this.zones) {
       const { eye, v, aspect, t, w, h } = this.etat;
       const a = (px / w * 2 - 1) * t * aspect, b = (1 - py / h * 2) * t;
       const dir = norm([0, 1, 2].map(i => v.x[i] * a + v.y[i] * b - v.z[i]));
       let proche = Infinity, trouve = null;
-      for (const z of this.zones) {
+      for (const z of liste) {
         let n = -Infinity, f = Infinity;
         for (let i = 0; i < 3; i++) {
           const inv = 1 / (dir[i] || 1e-9), t1 = (z.a[i] - eye[i]) * inv, t2 = (z.b[i] - eye[i]) * inv;
@@ -387,20 +456,41 @@
       return trouve;
     }
 
+    // Glisser-déposer : on attrape une commande (ou une palette bois et tout ce qu'elle porte)
+    // et on la lâche sur un autre emplacement. surDepot(ids, pile) décide ; depotPossible(ids, pile) colore la cible.
     evenements() {
       const c = this.canvas, doigts = new Map();
       let ecart = 0;
+      const local = e => { const r = c.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       const zoom = k => { this.cam.dist = Math.min(40, Math.max(5, this.cam.dist * k)); this.dessiner(); };
       c.addEventListener("pointerdown", e => {
         cancelAnimationFrame(this.anim);
-        c.setPointerCapture(e.pointerId); doigts.set(e.pointerId, [e.clientX, e.clientY]); ecart = 0;
+        try { c.setPointerCapture(e.pointerId); } catch (err) { /* pointeur déjà relâché */ }
         if (this.surVisee) this.surVisee(null);
+        const z = this.etat && this.surDepot && !doigts.size && e.button === 0 ? this.viser(...local(e)) : null;
+        if (z && z.ids) { this.prise = { ids: z.ids, source: z.pile, id: e.pointerId, x: e.clientX, y: e.clientY, actif: false }; return; }
+        if (this.prise) this.annulerPrise();
+        doigts.set(e.pointerId, [e.clientX, e.clientY]); ecart = 0;
       });
       c.addEventListener("pointermove", e => {
+        const pr = this.prise;
+        if (pr && pr.id === e.pointerId) {
+          if (!pr.actif && Math.hypot(e.clientX - pr.x, e.clientY - pr.y) < 6) return;
+          if (!pr.actif) { pr.actif = true; c.style.cursor = "grabbing"; }
+          const col = this.viser(...local(e), this.colonnes.filter(x => x.pile !== pr.source));
+          const cle = col ? col.pile : null;
+          if (cle !== (this.cible && this.cible.pile) || !pr.vu) {
+            pr.vu = true;
+            this.cible = col ? { pile: col.pile, a: col.a, b: col.b, ok: !this.depotPossible || this.depotPossible(pr.ids, col.pile) } : null;
+            this.reconstruire();
+          }
+          return;
+        }
         if (!doigts.has(e.pointerId)) {
-          if (this.etat && this.surVisee && e.pointerType === "mouse") {
-            const r = c.getBoundingClientRect();
-            this.surVisee(this.viser(e.clientX - r.left, e.clientY - r.top), e.clientX - r.left, e.clientY - r.top);
+          if (this.etat && e.pointerType === "mouse") {
+            const [x, y] = local(e), z = this.viser(x, y);
+            if (this.surVisee) this.surVisee(z, x, y);
+            c.style.cursor = z && z.ids && this.surDepot ? "move" : "";
           }
           return;
         }
@@ -416,10 +506,25 @@
           ecart = d;
         }
       });
-      const fin = e => { doigts.delete(e.pointerId); ecart = 0; };
+      const fin = e => {
+        const pr = this.prise;
+        if (pr && pr.id === e.pointerId) {
+          const cible = this.cible;
+          this.annulerPrise();
+          if (pr.actif && cible && e.type === "pointerup") this.surDepot(pr.ids, cible.pile);
+          return;
+        }
+        doigts.delete(e.pointerId); ecart = 0;
+      };
       c.addEventListener("pointerup", fin); c.addEventListener("pointercancel", fin);
       c.addEventListener("pointerleave", () => this.surVisee && this.surVisee(null));
       c.addEventListener("wheel", e => { e.preventDefault(); zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.002)); }, { passive: false });
+    }
+
+    annulerPrise() {
+      const avait = this.prise && this.prise.actif;
+      this.prise = null; this.cible = null; this.canvas.style.cursor = "";
+      if (avait) this.reconstruire();
     }
   }
   root.Scene3D = Scene3D;

@@ -67,7 +67,7 @@ function verifier(cs, r) {
     assert.ok(Math.abs(r.hauteurs[cote] - h) < 0.05);
   });
   const w = r.piles.map(pile => Math.max(0, ...pile.flatMap(p => p.parts.map(largeur))));
-  assert.ok(w[0] + w[1] <= 2480);
+  assert.ok(w[0] + w[1] <= 2450);
   for (const pile of r.piles) for (let i = 1; i < pile.length; i++) assert.ok(pile[i].largeur <= pile[i - 1].largeur);
   for (const c of cs) {
     assert.ok(!!vus[c.id] !== !!r.refus[c.id]);
@@ -97,7 +97,7 @@ function minBrut(cs) {
           w[k2] = Math.max(w[k2], ...p.map(c => c.largeur));
           if (p.some(c => c.cote != null && c.cote !== k2)) ok = false;
         });
-        if (ok && w[0] + w[1] <= 2480 && h[0] <= 2540 && h[1] <= 2540) best = Math.min(best, pals.length);
+        if (ok && w[0] + w[1] <= 2450 && h[0] <= 2540 && h[1] <= 2540) best = Math.min(best, pals.length);
       }
       return;
     }
@@ -135,7 +135,7 @@ test("hauteur limite : 3 x 696 passe (2538), 3 x 697 ne passe pas (2541)", () =>
   const f = h => [0, 1, 2].map(i => cmd("c" + i, h, 0));
   assert.equal(Object.keys(C.repartir(f(696)).refus).length, 0);
   const r = C.repartir(f(697));
-  assert.equal(Object.values(r.refus).join(), "cote-impose");
+  assert.equal(Object.values(r.refus).join(), "place-imposee");
 });
 test("réorganise quand l'ordre de saisie bloque", () => {
   const cs = [300, 300, 400, 820, 820, 720, 1120].map((x, i) => cmd("c" + i, x)), r = C.repartir(cs);
@@ -251,6 +251,101 @@ test("scission : 300 chargements au hasard, règles et priorité respectées", (
   assert.ok(scindees > 100);
 });
 test("capacité du camion : 4480 mm de panneaux", () => { assert.equal(C.capaciteCamion(), 4480); });
+// ---------- Chargements : semi 18 fers, semi 9 + 3 fers, porteur ----------
+// Contrôle des règles pour n'importe quel chargement
+function verifierPlan(cs, r) {
+  const pl = r.plan, vus = {};
+  const pile = x => pl.piles[x];
+  r.piles.forEach((palettes, k) => {
+    let h = 0;
+    for (let i = 0; i < palettes.length; i++) {
+      const p = palettes[i], somme = p.parts.reduce((t, x) => t + x.hauteur, 0);
+      assert.ok(somme <= 1120 + 1e-6 && somme > 0);
+      if (i) assert.ok(p.largeur <= palettes[i - 1].largeur);
+      for (const x of p.parts) {
+        const c = cs.find(y => y.id === x.id);
+        (vus[x.id] = vus[x.id] || []).push(x);
+        if (c.place) assert.equal(pile(k).id, c.place);
+        if (pile(k).longueurRequise) assert.ok(c.longueur != null && c.longueur <= pile(k).longueurMax);
+        else assert.ok(c.longueur == null || c.longueur <= pile(k).longueurMax);
+      }
+      h += 150 + somme;
+    }
+    assert.ok(h <= pile(k).hMax + 1e-6);
+  });
+  for (const g of pl.groupes) assert.ok(g.piles.reduce((t, k) => t + r.largeurs[k], 0) <= g.max + 1e-6);
+  for (const c of cs) {
+    assert.ok(!!vus[c.id] !== !!r.refus[c.id]);
+    if (vus[c.id]) assert.ok(Math.abs(vus[c.id].reduce((t, x) => t + x.hauteur, 0) - c.hauteur) < 0.01);
+  }
+}
+const cmdP = (id, hauteur, o = {}) => Object.assign({ id, hauteur, largeur: 1150, longueur: null, place: null }, o);
+test("emplacements de chaque chargement", () => {
+  const ids = id => C.plan(id).piles.map(p => p.id + ":" + p.hMax).join();
+  assert.equal(ids("semi-9"), "g:2540,d:2540");
+  assert.equal(ids("semi-18"), "t:2540");          // 13400 - 2 x 6000 = 1400 : une pile en travers
+  assert.equal(ids("semi-12"), "t:2540,fg:1950,fd:1950"); // sur les fers : 2700 - 750
+  assert.equal(ids("porteur"), "ta:2540,tb:2540");   // 7820 - 6000 = 1820 : 2 palettes de 900
+  assert.equal(C.plan("inconnu").id, "semi-9");
+  assert.equal(C.plan("semi-18").piles[0].longueurMax, 2450);
+});
+test("capacités : semi 9 fers 4480 / 5080, semi 18 fers 2240, semi 9 + 3 fers 5540, porteur 2240", () => {
+  assert.equal(["semi-9", "semi-18", "semi-12", "porteur"].map(C.capaciteCamion).join(), "4480,2240,5540,2240");
+  assert.equal(C.hauteurMaxTotale("semi-9"), 5080);
+  assert.equal(C.capacitePile(1950), 1650);
+});
+test("en travers : longueur saisie et au plus 2450 mm", () => {
+  const o = { chargement: "semi-18" };
+  const cs = [cmdP("a", 500), cmdP("b", 500, { longueur: 3050 }), cmdP("c", 500, { longueur: 2440 })], r = C.repartir(cs, o);
+  verifierPlan(cs, r);
+  assert.equal(r.refus.a, "longueur"); assert.equal(r.refus.b, "longueur"); assert.ok(r.affectation.c);
+});
+test("semi 18 fers : une seule pile entre les fers", () => {
+  const cs = [1, 2, 3].map(i => cmdP("c" + i, 1120, { longueur: 2000 })), r = C.repartir(cs, { chargement: "semi-18" });
+  verifierPlan(cs, r); assert.equal(Object.keys(r.refus).join(), "c3"); assert.equal(r.refus.c3, "plus-de-place");
+});
+test("porteur : 2 piles en travers de 900, ou une seule plus large", () => {
+  const o = { chargement: "porteur" };
+  let cs = [1, 2, 3, 4].map(i => cmdP("c" + i, 1120, { largeur: 900, longueur: 2000 })), r = C.repartir(cs, o);
+  verifierPlan(cs, r); assert.equal(Object.keys(r.refus).length, 0); assert.equal(r.piles.map(p => p.length).join(), "2,2");
+  cs = [cmdP("a", 600, { largeur: 1150, longueur: 2000 }), cmdP("b", 600, { largeur: 900, longueur: 2000 })]; r = C.repartir(cs, o);
+  verifierPlan(cs, r); assert.equal(r.affectation.a[0].pile, r.affectation.b[0].pile); // 1150 + 900 > 1820
+});
+test("semi 9 + 3 fers : sur les fers jusqu'à 2,70 m, en travers si les panneaux sont courts", () => {
+  const o = { chargement: "semi-12" };
+  const cs = [1, 2, 3, 4].map(i => cmdP("c" + i, 1120)), r = C.repartir(cs, o);
+  verifierPlan(cs, r);
+  assert.equal(Object.keys(r.refus).join(), "c3,c4"); // longueur inconnue : seulement sur les fers, 1 palette pleine par pile
+  const cs2 = [1, 2, 3, 4].map(i => cmdP("c" + i, 1120, { longueur: 2440 })), r2 = C.repartir(cs2, o);
+  verifierPlan(cs2, r2); assert.equal(Object.keys(r2.refus).length, 0);
+});
+test("emplacement imposé (placement manuel)", () => {
+  const o = { chargement: "semi-12" };
+  const cs = [cmdP("a", 400, { place: "fd" }), cmdP("b", 400, { place: "fd" }), cmdP("c", 400, { longueur: 2000, place: "t" })], r = C.repartir(cs, o);
+  verifierPlan(cs, r);
+  assert.equal(r.affectation.a[0].pile, 2); assert.equal(r.affectation.b[0].pile, 2); assert.equal(r.affectation.c[0].pile, 0);
+  const r2 = C.repartir([cmdP("a", 400, { place: "t" })], o);
+  assert.equal(r2.refus.a, "longueur");
+  const pleine = [1, 2].map(i => cmdP("c" + i, 1120, { place: "fg" })), r3 = C.repartir(pleine, o);
+  verifierPlan(pleine, r3); assert.equal(r3.refus.c2, "place-imposee");
+});
+test("chargements au hasard : règles respectées, aucune commande ne sort (200 x 4 chargements)", () => {
+  for (const chargement of ["semi-9", "semi-18", "semi-12", "porteur"]) for (let k = 0; k < 50; k++) {
+    const pl = C.plan(chargement);
+    const cs = Array.from({ length: 2 + Math.floor(alea() * 9) }, (_, i) => cmdP("c" + i, Math.ceil(alea() * 1300), {
+      largeur: [900, 1150, 1300][Math.floor(alea() * 3)],
+      longueur: alea() < 0.3 ? null : [2000, 2440, 3050][Math.floor(alea() * 3)],
+      place: alea() < 0.15 ? pl.piles[Math.floor(alea() * pl.piles.length)].id : null
+    }));
+    let avant = [];
+    for (let n = 1; n <= cs.length; n++) {
+      const r = C.repartir(cs.slice(0, n), { chargement });
+      verifierPlan(cs.slice(0, n), r);
+      for (const id of avant) assert.ok(r.affectation[id], chargement + " : " + id + " sortie");
+      avant = Object.keys(r.affectation);
+    }
+  }
+});
 let pire = 0;
 test("30 commandes : règles respectées et calcul en moins d'une seconde", () => {
   for (let k = 0; k < 60; k++) {

@@ -6,7 +6,7 @@
 <title>Chargement panneaux PVC</title>
 <meta name="description" content="Répartir les commandes de panneaux PVC sur les palettes du camion et convertir des panneaux en m².">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d2730'/%3E%3Cpath d='M6 22h20v3H6z' fill='%23c9a06a'/%3E%3Cpath d='M7 16h18v5H7z' fill='%23f2b705'/%3E%3Cpath d='M7 9h18v6H7z' fill='%23fff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header class="barre">
@@ -52,6 +52,11 @@
   </section>
 
   <section class="vue" aria-label="Camion">
+    <div class="choix-camion">
+      <label>Camion <select id="choix-chargement"></select></label>
+      <span id="dimensions-camion"></span>
+      <button class="lien" id="auto" type="button" hidden>Tout replacer automatiquement</button>
+    </div>
     <div class="scene">
       <canvas id="canvas" aria-label="Vue 3D du chargement du camion"></canvas>
       <div id="etiquettes" aria-hidden="true"></div>
@@ -62,6 +67,8 @@
         <button type="button" data-vue="arriere">Arrière</button>
         <button type="button" data-vue="dessus">Dessus</button>
       </div>
+      <p id="aide-3d">Glissez une palette ou une commande vers un autre emplacement pour l’y placer.</p>
+      <p id="message-3d" role="status" hidden></p>
       <p id="sans3d" hidden>La vue 3D n’est pas disponible sur ce navigateur. Les palettes ci-dessous restent à jour.</p>
     </div>
     <div id="alerte" role="alert"></div>
@@ -88,7 +95,7 @@
     <div class="commande-tete">
       <span class="pastille"></span>
       <input class="nom" type="text" aria-label="Nom de la commande" autocomplete="off">
-      <label class="choix-cote">Côté
+      <label class="choix-cote">Emplacement
         <select class="cote"></select>
       </label>
       <button class="suppr" type="button" aria-label="Supprimer la commande" title="Supprimer la commande">×</button>
@@ -115,7 +122,7 @@
     <div class="champs">
       <label>Épaisseur<select data-champ="ep"></select></label>
       <label data-si="autre">Autre (mm)<input data-champ="epAutre" inputmode="decimal" autocomplete="off"></label>
-      <label data-si="m2">Longueur (mm)<input data-champ="longueur" inputmode="decimal" autocomplete="off"></label>
+      <label>Longueur (mm)<input data-champ="longueur" inputmode="decimal" autocomplete="off" placeholder="si en travers"></label>
       <label data-si="m2">Largeur (mm)<input data-champ="largeur" inputmode="decimal" autocomplete="off"></label>
       <label data-si="m2">Surface (m²)<input data-champ="m2" inputmode="decimal" autocomplete="off"></label>
       <label data-si="unite">Nombre de panneaux<input data-champ="nombre" inputmode="numeric" autocomplete="off"></label>
@@ -154,9 +161,9 @@
   </div>
 </template>
 
-<script src="js/config.js"></script>
-<script src="js/calc.js"></script>
-<script src="js/scene3d.js"></script>
-<script src="js/app.js"></script>
+<script src="js/config.js?v=3"></script>
+<script src="js/calc.js?v=3"></script>
+<script src="js/scene3d.js?v=3"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>
